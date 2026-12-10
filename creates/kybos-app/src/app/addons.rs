@@ -374,26 +374,30 @@ fn filter_bar(ui: &mut Ui, t: &Strings, filter: &mut Filter) {
     ui.add_space(space::S3);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(space::S4, space::S2);
-        widgets::segmented(
-            ui,
-            &mut filter.state,
-            &[
-                (StateFilter::All, t.addons_state_all),
-                (StateFilter::Enabled, t.addons_state_enabled),
-                (StateFilter::Disabled, t.addons_state_disabled),
-                (StateFilter::Missing, t.addons_state_missing),
-            ],
-        );
-        widgets::segmented(
-            ui,
-            &mut filter.kind,
-            &[
-                (KindFilter::All, t.addons_kind_all),
-                (KindFilter::Legacy, t.addons_kind_legacy),
-                (KindFilter::Extension, t.addons_kind_extension),
-            ],
-        );
-        ui.horizontal(|ui| {
+        wrap_block(ui, "state", |ui| {
+            widgets::segmented(
+                ui,
+                &mut filter.state,
+                &[
+                    (StateFilter::All, t.addons_state_all),
+                    (StateFilter::Enabled, t.addons_state_enabled),
+                    (StateFilter::Disabled, t.addons_state_disabled),
+                    (StateFilter::Missing, t.addons_state_missing),
+                ],
+            );
+        });
+        wrap_block(ui, "kind", |ui| {
+            widgets::segmented(
+                ui,
+                &mut filter.kind,
+                &[
+                    (KindFilter::All, t.addons_kind_all),
+                    (KindFilter::Legacy, t.addons_kind_legacy),
+                    (KindFilter::Extension, t.addons_kind_extension),
+                ],
+            );
+        });
+        wrap_block(ui, "sort", |ui| {
             ui.spacing_mut().item_spacing.x = space::S2;
             ui.label(Type::Label.rich(t.addons_sort).color(p.ink_3));
             widgets::segmented(
@@ -409,6 +413,27 @@ fn filter_bar(ui: &mut Ui, t: &Strings, filter: &mut Filter) {
     });
     ui.add_space(space::S3);
     widgets::checkbox(ui, &mut filter.show_builtin, t.addons_show_builtin);
+}
+
+/// Adds `add_contents` in one line as a single block of a wrapping row, so the whole block moves to the next line when it does not fit.
+///
+/// A wrapping row places a block by the size it asks for, but a nested horizontal layout asks for the rest of the row and then overflows it. So the block asks for the width it took in the previous pass, and a pass in which that width changed is laid out again.
+fn wrap_block(ui: &mut Ui, id_salt: &str, add_contents: impl FnOnce(&mut Ui)) {
+    let id = egui::Id::unique(("kybos-addons-filter-block", id_salt));
+    let known = ui.ctx().data(|data| data.get_temp::<f32>(id));
+    let width = known.unwrap_or_else(|| ui.available_width());
+    let used = ui
+        .allocate_ui(egui::vec2(width, size::CONTROL_S), |ui| {
+            ui.horizontal(add_contents);
+        })
+        .response
+        .rect
+        .width();
+    if known.is_none_or(|known| (known - used).abs() > 0.5) {
+        ui.ctx().data_mut(|data| data.insert_temp(id, used));
+        ui.ctx()
+            .request_discard("an add-on filter changed its width");
+    }
 }
 
 fn addon_row(ui: &mut Ui, t: &Strings, addon: &Addon, intent: &mut Intent) {
@@ -861,5 +886,36 @@ mod tests {
             "rows take {} of a {width} wide list",
             used.width()
         );
+    }
+
+    #[test]
+    fn the_filter_bar_wraps_instead_of_overflowing() {
+        let ctx = egui::Context::default();
+        kybos_ui::install(&ctx);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+        // Roughly the page width in the smallest and in the default window.
+        for width in [560.0, 830.0] {
+            let mut filter = Filter::default();
+            let mut used = egui::Rect::NOTHING;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.allocate_ui(egui::vec2(width, screen.height()), |ui| {
+                        ui.set_max_width(width);
+                        filter_bar(ui, &crate::i18n::RU, &mut filter);
+                        used = ui.min_rect();
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            assert!(
+                used.width() <= width,
+                "the filter bar takes {} of {width}",
+                used.width()
+            );
+        }
     }
 }
