@@ -36,6 +36,8 @@ find "$root" -type d -exec chmod 755 {} +
 find "$root/usr/share" -type f -exec chmod 644 {} +
 
 printf 'Source: kybos\n\nPackage: kybos\nArchitecture: any\n' > "$work/debian/control"
+# dpkg-shlibdeps finds the root of the package by its DEBIAN folder.
+mkdir -p "$root/DEBIAN"
 shlibs=$(cd "$work" && dpkg-shlibdeps -O debian/kybos/usr/bin/kybos | sed -n 's/^shlibs:Depends=//p')
 if [ -z "$shlibs" ]; then
   echo "dpkg-shlibdeps found no shared libraries" >&2
@@ -43,9 +45,8 @@ if [ -z "$shlibs" ]; then
 fi
 # winit loads the X11 and keyboard libraries and glutin loads EGL at run time, so dpkg-shlibdeps cannot see them; GTK 3 brings the other windowing libraries.
 depends="$shlibs, libegl1, libx11-xcb1, libxkbcommon-x11-0"
-size=$(du -sk "$root" | cut -f1)
+size=$(du -sk "$root/usr" | cut -f1)
 
-mkdir -p "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<EOF
 Package: kybos
 Version: $version
