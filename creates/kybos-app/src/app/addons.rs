@@ -6,7 +6,7 @@ use egui::{Align, Layout, Ui};
 use kybos_addons::{Addon, Kind, Origin, PrefsState, Report, ScanRequest, State};
 use kybos_core::time::{format_date, now_unix};
 use kybos_core::{BuildId, InstalledBuild, Os};
-use kybos_ui::tokens::space;
+use kybos_ui::tokens::{size, space};
 use kybos_ui::widgets::{self, Button, IconButton, Strip, Variant};
 use kybos_ui::{Icon, Palette, Tone, Type};
 
@@ -104,6 +104,9 @@ impl AddonsView {
         }
     }
 }
+
+/// Width of the actions at the end of an add-on row: two icon buttons and the gap between them.
+const ROW_ACTIONS_WIDTH: f32 = 2.0 * size::CONTROL_M + space::S1;
 
 /// What the user asked for while the page was drawn, applied after the widgets.
 #[derive(Default)]
@@ -412,9 +415,12 @@ fn addon_row(ui: &mut Ui, t: &Strings, addon: &Addon, intent: &mut Intent) {
     let p = Palette::of(ui);
     let missing = addon.state == State::Missing;
     ui.horizontal(|ui| {
+        // Truncated labels take all the width they are given, so the text column gets only what the actions leave; otherwise the actions land past the row's edge.
+        let text_width = (ui.available_width() - ROW_ACTIONS_WIDTH - space::S4).max(0.0);
         ui.vertical(|ui| {
+            ui.set_max_width(text_width);
             ui.spacing_mut().item_spacing.y = space::S1;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = space::S1 + 2.0;
                 let ink = if missing { p.ink_3 } else { p.ink };
                 let name = ui.label(Type::HeadingS.rich(&addon.name).color(ink));
@@ -445,7 +451,8 @@ fn addon_row(ui: &mut Ui, t: &Strings, addon: &Addon, intent: &mut Intent) {
             });
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = space::S2;
-                ui.label(Type::Label.rich(&addon.module).color(p.ink_3));
+                // Module names are case-sensitive identifiers, so they are not set in the uppercase label style.
+                ui.add(egui::Label::new(Type::Data.rich(&addon.module).color(p.ink_3)).truncate());
                 if let Some(author) = &addon.author {
                     ui.add(egui::Label::new(Type::Caption.rich(author).color(p.ink_2)).truncate());
                 }
@@ -808,5 +815,51 @@ mod tests {
         assert!(!view.needs_scan(&build));
         view.invalidate();
         assert!(view.needs_scan(&build));
+    }
+
+    #[test]
+    fn rows_stay_within_the_list_width() {
+        let ctx = egui::Context::default();
+        kybos_ui::install(&ctx);
+        let mut long = addon(
+            "bl_ext.blender_org.quick_lighting_environment",
+            "QLE (Quick Lighting Environment)",
+            State::Enabled,
+            Origin::User,
+            Kind::Extension,
+        );
+        long.version = Some("1.8.0".into());
+        long.author = Some("don1138".into());
+        long.path = Some(PathBuf::from(
+            "C:/Users/someone/AppData/Roaming/Blender Foundation/Blender/4.5/extensions/blender_org/quick_lighting_environment",
+        ));
+        let short = addon("tool", "Tool", State::Disabled, Origin::User, Kind::Legacy);
+        let rows = [&long, &short, &long, &long, &short];
+        let width = 600.0;
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+        let mut used = egui::Rect::NOTHING;
+        let mut intent = Intent::default();
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                ui.allocate_ui(egui::vec2(width, screen.height()), |ui| {
+                    ui.set_max_width(width);
+                    for addon in rows {
+                        addon_row(ui, &crate::i18n::EN, addon, &mut intent);
+                    }
+                    used = ui.min_rect();
+                });
+            },
+        );
+        // There is no renderer to upload the font atlas to.
+        output.textures_delta.clear();
+        assert!(
+            used.width() <= width,
+            "rows take {} of a {width} wide list",
+            used.width()
+        );
     }
 }
