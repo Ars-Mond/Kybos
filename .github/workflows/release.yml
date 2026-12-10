@@ -248,9 +248,15 @@ jobs:
           name: kybos-notices
           path: notices
 
-      # The runner image has no Inno Setup; a fixed version keeps the installers from changing with the image.
+      # The script compiles with any Inno Setup 6 from 6.2 on. The step installs a fixed version only when the image has no Inno Setup 6, so a newer one on the image cannot make the install fail.
       - name: Install Inno Setup
-        run: choco install innosetup --version=6.7.1 --no-progress -y
+        run: |
+          if (Test-Path (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe')) {
+            Write-Output 'Inno Setup 6 is already installed'
+          } else {
+            choco install innosetup --version=6.7.1 --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot install Inno Setup' }
+          }
 
       # One x64 runner compiles both installers: Inno Setup builds an installer for any architecture.
       - name: Build the installers
