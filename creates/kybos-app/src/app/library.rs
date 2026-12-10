@@ -26,6 +26,12 @@ struct RemoveDialog {
     delete_files: bool,
 }
 
+/// Width of the icon actions at the end of a build row: seven icon buttons, the gaps after them and the space before the launch button.
+const ROW_ICON_ACTIONS_WIDTH: f32 = 7.0 * (size::CONTROL_M + space::S1) + space::S2;
+
+/// Narrowest text column of a build row beside a labelled launch button: room for the widest badge and a few words of the name. A narrower row shows the launch button as an icon.
+const ROW_MIN_TEXT_WIDTH: f32 = 160.0;
+
 impl KybosApp {
     pub(super) fn library_page(&mut self, ui: &mut Ui) {
         let t = self.t;
@@ -192,8 +198,23 @@ impl KybosApp {
             .jobs
             .iter()
             .any(|j| matches!(&j.kind, JobKind::Move(id) | JobKind::Delete(id) if id == &build.id));
+        let can_launch = present && !busy;
+        let launch = Button::new(t.action_launch)
+            .icon(Icon::Play)
+            .enabled(can_launch);
         ui.horizontal(|ui| {
+            // Truncated labels take all the width they are given, so the text column gets only what the actions leave; otherwise the actions land past the row's edge or over the text.
+            let room = ui.available_width() - ROW_ICON_ACTIONS_WIDTH - space::S4;
+            let labelled_width = launch.width(ui);
+            let compact = room - labelled_width < ROW_MIN_TEXT_WIDTH;
+            let launch_width = if compact {
+                size::CONTROL_M
+            } else {
+                labelled_width
+            };
+            let text_width = (room - launch_width).max(0.0);
             ui.vertical(|ui| {
+                ui.set_max_width(text_width);
                 ui.spacing_mut().item_spacing.y = space::S1;
                 let renaming = self
                     .library_view
@@ -209,7 +230,7 @@ impl KybosApp {
                         p.ink_3
                     }));
                 }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = space::S1 + 2.0;
                     if build.label.is_some() {
                         ui.label(Type::Data.rich(build.version.to_string()).color(p.ink_2));
@@ -295,10 +316,15 @@ impl KybosApp {
                     self.actions.push(Action::ToggleFavorite(build.id.clone()));
                 }
                 ui.add_space(space::S2);
-                let launch = Button::new(t.action_launch)
-                    .icon(Icon::Play)
-                    .enabled(present && !busy);
-                if ui.add(launch).clicked() {
+                let launched = if compact {
+                    let icon = IconButton::new(Icon::Play, t.action_launch)
+                        .variant(Variant::Secondary)
+                        .enabled(can_launch);
+                    ui.add(icon)
+                } else {
+                    ui.add(launch)
+                };
+                if launched.clicked() {
                     self.actions.push(Action::Launch(build.id.clone()));
                 }
             });
@@ -309,9 +335,10 @@ impl KybosApp {
         let t = self.t;
         let mut finish = None;
         if let Some((_, label)) = &mut self.library_view.rename {
-            ui.horizontal(|ui| {
+            // The text column of a narrow row can be narrower than the field, so the field shrinks to it and the buttons wrap under it.
+            ui.horizontal_wrapped(|ui| {
                 let response = ui.add_sized(
-                    vec2(260.0, 28.0),
+                    vec2(ui.available_width().min(260.0), 28.0),
                     egui::TextEdit::singleline(label).hint_text(t.rename_hint),
                 );
                 if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -390,5 +417,97 @@ impl KybosApp {
             Some(false) => self.library_view.remove = None,
             None => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use kybos_core::{Arch, Os, RunningInstance, Target, Version};
+
+    use super::*;
+    use crate::app::testing::{body_width, draw, page_width};
+    use crate::i18n;
+
+    fn build(id: &str, version: Version, path: &str) -> InstalledBuild {
+        InstalledBuild {
+            id: BuildId(id.to_owned()),
+            version,
+            target: Target {
+                os: Os::Windows,
+                arch: Arch::X64,
+            },
+            path: PathBuf::from(path),
+            label: None,
+            favorite: false,
+            launch: None,
+            source: BuildSource::Downloaded {
+                url: String::new(),
+                sha256: None,
+            },
+            installed_at: 0,
+        }
+    }
+
+    #[test]
+    fn rows_fit_the_list_without_overlaps() {
+        // A build added from a deep folder, with a custom name and every badge: its path is wider than the list.
+        let mut long = build(
+            "long",
+            Version::new(4, 2, 12),
+            "D:/Blender Builds/Studio Render Farm/Experimental Branches/Geometry Nodes Simulation/blender-4.2.12-stable+v42.a5f3c7d9e1b2-windows.amd64-release",
+        );
+        long.label = Some("Studio".to_owned());
+        long.source = BuildSource::Imported;
+        // A build in the default library folder: its path fits, but leaves less room than the actions need.
+        let medium = build(
+            "medium",
+            Version::new(4, 5, 3),
+            "C:/Users/someone/AppData/Roaming/Kybos/data/builds/blender-4.5.3-windows-x64",
+        );
+        let short = build("short", Version::new(3, 6, 23), "D:/Blender/3.6");
+        let renamed = build("renamed", Version::new(4, 4, 3), "D:/Blender/4.4");
+        let rows = [&long, &medium, &short, &renamed, &long];
+        let mut problems = Vec::new();
+        for (language, t) in [("English", &i18n::EN), ("Russian", &i18n::RU)] {
+            for window in [1180.0, 900.0] {
+                let ctx = egui::Context::default();
+                kybos_ui::install(&ctx);
+                let mut app = KybosApp::for_tests(&ctx);
+                app.t = t;
+                app.library.builds =
+                    vec![long.clone(), medium.clone(), short.clone(), renamed.clone()];
+                app.settings.preferred_build = Some(long.id.clone());
+                app.running = (1..=2)
+                    .map(|pid| RunningInstance {
+                        pid,
+                        build: long.id.clone(),
+                        started_at: 0,
+                        memory: 0,
+                    })
+                    .collect();
+                app.library_view.rename =
+                    Some((renamed.id.clone(), "Blender 4.4 for the studio".to_owned()));
+                let width = body_width(page_width(window), space::S4);
+                let drawn = draw(&ctx, width, |ui| {
+                    for build in rows {
+                        app.build_row(ui, build);
+                    }
+                });
+                if drawn.used.width() > width {
+                    problems.push(format!(
+                        "{language}, {window} wide window: rows take {} of a {width} wide list",
+                        drawn.used.width()
+                    ));
+                }
+                for (a, b) in drawn.overlaps {
+                    problems.push(format!(
+                        "{language}, {window} wide window: {a:?} overlaps {b:?}"
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 }

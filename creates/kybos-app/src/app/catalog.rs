@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use egui::{Align, Layout, Ui};
 use kybos_core::lts::{KNOWN_LTS, is_lts};
 use kybos_core::{Release, Series, Stage, Target};
-use kybos_ui::tokens::space;
+use kybos_ui::tokens::{size, space};
 use kybos_ui::widgets::{self, Button, ControlSize, IconButton, Strip, Variant};
 use kybos_ui::{Icon, Palette, Tone, Type};
 
@@ -187,8 +187,20 @@ impl KybosApp {
                 let installed = self.library.builds.iter().any(|b| {
                     b.version == release.version && b.target.os == host.os && b.is_present()
                 });
+                let install = Button::new(t.action_install)
+                    .icon(Icon::Download)
+                    .size(ControlSize::Small)
+                    .enabled(!installed);
                 ui.horizontal(|ui| {
+                    // Labels wrap at the width they are given, so the text column gets only what the actions leave; otherwise the facts run under the buttons.
+                    let actions_width = if artifact.is_some() {
+                        size::CONTROL_M + ui.spacing().item_spacing.x + install.width(ui)
+                    } else {
+                        0.0
+                    };
+                    let text_width = (ui.available_width() - actions_width - space::S4).max(0.0);
                     ui.vertical(|ui| {
+                        ui.set_max_width(text_width);
                         ui.spacing_mut().item_spacing.y = space::S1;
                         ui.horizontal(|ui| {
                             ui.label(
@@ -238,10 +250,6 @@ impl KybosApp {
                                 choose_folder: true,
                             });
                         }
-                        let install = Button::new(t.action_install)
-                            .icon(Icon::Download)
-                            .size(ControlSize::Small)
-                            .enabled(!installed);
                         if ui.add(install).clicked() {
                             self.actions.push(Action::Install {
                                 version: release.version,
@@ -259,7 +267,11 @@ impl KybosApp {
 
 #[cfg(test)]
 mod tests {
+    use kybos_core::{ArchiveFormat, Artifact, Version};
+
     use super::*;
+    use crate::app::testing::{draw, page_width};
+    use crate::i18n;
 
     #[test]
     fn legacy_series_end_at_2_79() {
@@ -272,5 +284,61 @@ mod tests {
             minor: 80
         }));
         assert!(!is_legacy(Series { major: 4, minor: 2 }));
+    }
+
+    fn release(version: Version, artifacts: Vec<Artifact>) -> Release {
+        Release {
+            version,
+            artifacts,
+            checksum_url: None,
+        }
+    }
+
+    fn artifact(version: Version) -> Artifact {
+        Artifact {
+            file_name: format!("blender-{version}-windows-x64.zip"),
+            url: String::new(),
+            target: Target::host(),
+            format: ArchiveFormat::Zip,
+            size: Some(371_234_567),
+            published: Some("16-Jul-2025 08:53".to_owned()),
+        }
+    }
+
+    #[test]
+    fn release_rows_fit_the_page_without_overlaps() {
+        let candidate = Version {
+            stage: Stage::ReleaseCandidate(2),
+            ..Version::new(4, 5, 0)
+        };
+        let releases = [Version::new(4, 5, 3), Version::new(4, 5, 2), candidate]
+            .into_iter()
+            .map(|version| release(version, vec![artifact(version)]))
+            .chain([release(Version::new(4, 5, 1), Vec::new())])
+            .collect::<Vec<_>>();
+        let series = Series::new(4, 5);
+        let mut problems = Vec::new();
+        for (language, t) in [("English", &i18n::EN), ("Russian", &i18n::RU)] {
+            for window in [1180.0, 900.0] {
+                let ctx = egui::Context::default();
+                kybos_ui::install(&ctx);
+                let mut app = KybosApp::for_tests(&ctx);
+                app.t = t;
+                let width = page_width(window);
+                let drawn = draw(&ctx, width, |ui| app.releases_body(ui, series, &releases));
+                if drawn.used.width() > width {
+                    problems.push(format!(
+                        "{language}, {window} wide window: releases take {} of a {width} wide page",
+                        drawn.used.width()
+                    ));
+                }
+                for (a, b) in drawn.overlaps {
+                    problems.push(format!(
+                        "{language}, {window} wide window: {a:?} overlaps {b:?}"
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 }

@@ -47,6 +47,12 @@ use self::settings::SettingsView;
 /// Delay before a failed scheduled update check is retried.
 const RETRY_SECS: u64 = 30 * 60;
 
+/// Margins around the page column in the central panel.
+const PAGE_MARGIN: Margin = Margin::symmetric(32, 28);
+
+/// Widest the page column gets in a wide window.
+const PAGE_MAX_WIDTH: f32 = 1040.0;
+
 /// A page of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -1212,20 +1218,18 @@ impl eframe::App for KybosApp {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        Frame::new()
-                            .inner_margin(Margin::symmetric(32, 28))
-                            .show(ui, |ui| {
-                                ui.set_max_width(ui.available_width().min(1040.0));
-                                self.jobs_panel(ui);
-                                match self.page {
-                                    Page::Library => self.library_page(ui),
-                                    Page::Catalog => self.catalog_page(ui),
-                                    Page::Running => self.running_page(ui),
-                                    Page::Addons => self.addons_page(ui),
-                                    Page::Profiles => self.profiles_page(ui),
-                                    Page::Settings => self.settings_page(ui),
-                                }
-                            });
+                        Frame::new().inner_margin(PAGE_MARGIN).show(ui, |ui| {
+                            ui.set_max_width(ui.available_width().min(PAGE_MAX_WIDTH));
+                            self.jobs_panel(ui);
+                            match self.page {
+                                Page::Library => self.library_page(ui),
+                                Page::Catalog => self.catalog_page(ui),
+                                Page::Running => self.running_page(ui),
+                                Page::Addons => self.addons_page(ui),
+                                Page::Profiles => self.profiles_page(ui),
+                                Page::Settings => self.settings_page(ui),
+                            }
+                        });
                     });
             });
         self.dialogs(&ctx);
@@ -1252,4 +1256,160 @@ fn separator(ui: &mut Ui) {
 fn section_label(ui: &mut Ui, text: &str) {
     let p = Palette::of(ui);
     ui.label(Type::Label.rich(text).color(p.ink_3));
+}
+
+#[cfg(test)]
+impl KybosApp {
+    /// An app for drawing tests: default settings, an empty library, English strings, no tray and no background work.
+    ///
+    /// Unlike [`KybosApp::new`], it reads nothing from disk and leaves the autostart entry and the file association alone.
+    fn for_tests(ctx: &egui::Context) -> Self {
+        let (tx, events) = std::sync::mpsc::channel();
+        let settings = Settings::default();
+        Self {
+            ctx: ctx.clone(),
+            dirs: AppDirs::under(std::env::temp_dir().join("kybos-tests")),
+            exe: PathBuf::from("kybos"),
+            saved_settings: settings.clone(),
+            settings_view: SettingsView::new(&settings),
+            settings,
+            library: Library::default(),
+            library_dirty: false,
+            state: State::default(),
+            state_dirty: false,
+            t: &i18n::EN,
+            page: Page::Library,
+            events,
+            services: Services::new(tx, Waker::default()),
+            shared_builds: Arc::default(),
+            tray: None,
+            tray_model: None,
+            toasts: widgets::Toasts::default(),
+            running: Vec::new(),
+            jobs: Vec::new(),
+            actions: Vec::new(),
+            checking_updates: false,
+            retry_at: 0,
+            association: AssociationStatus::Unknown,
+            quitting: false,
+            catalog: CatalogView::default(),
+            library_view: LibraryView::default(),
+            running_view: RunningView::default(),
+            addons_view: AddonsView::default(),
+            profiles: ProfilesView::default(),
+            editor: None,
+        }
+    }
+}
+
+/// Drawing parts of the window without a window, for layout tests.
+#[cfg(test)]
+mod testing {
+    use std::collections::{HashMap, HashSet};
+
+    use egui::{Id, Pos2, RawInput, Rect, Ui, WidgetRect, WidgetRects, vec2};
+    use kybos_ui::tokens::{border, size};
+
+    use super::{PAGE_MARGIN, PAGE_MAX_WIDTH};
+
+    /// Width of the page column in a window `window` points wide: the window less the sidebar and the page margins, at most [`PAGE_MAX_WIDTH`].
+    pub(super) fn page_width(window: f32) -> f32 {
+        (window - size::SIDEBAR - PAGE_MARGIN.sum().x).min(PAGE_MAX_WIDTH)
+    }
+
+    /// Width inside a [`kybos_ui::widgets::body`] with `padding` on a page `page` points wide.
+    pub(super) fn body_width(page: f32, padding: f32) -> f32 {
+        page - 2.0 * (border::SEAM + padding)
+    }
+
+    /// What one pass of [`draw`] left on the screen.
+    pub(super) struct Drawn {
+        /// Rect the column's contents took.
+        pub(super) used: Rect,
+        /// Pairs of widgets whose rects overlap although neither widget holds the other.
+        pub(super) overlaps: Vec<(Rect, Rect)>,
+    }
+
+    /// Runs one pass of `ctx` that draws `add_contents` into a column `width` points wide at the top left of a large screen.
+    pub(super) fn draw(
+        ctx: &egui::Context,
+        width: f32,
+        mut add_contents: impl FnMut(&mut Ui),
+    ) -> Drawn {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(2000.0, 1200.0));
+        let mut used = Rect::NOTHING;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                ui.allocate_ui(vec2(width, screen.height()), |ui| {
+                    ui.set_max_width(width);
+                    add_contents(ui);
+                    used = ui.min_rect();
+                });
+            },
+        );
+        // There is no renderer to upload the font atlas to.
+        output.textures_delta.clear();
+        let overlaps = ctx.viewport(|viewport| overlapping_widgets(&viewport.prev_pass.widgets));
+        Drawn { used, overlaps }
+    }
+
+    /// Pairs of widgets in one layer whose rects overlap although neither widget holds the other.
+    ///
+    /// A widget holds the widgets of the `Ui`s inside it and, as a frame does, the widgets of a `Ui` beside it that it covers while having no widgets of its own.
+    fn overlapping_widgets(widgets: &WidgetRects) -> Vec<(Rect, Rect)> {
+        let all: Vec<&WidgetRect> = widgets.layers().flat_map(|(_, rects)| rects).collect();
+        // A root widget names itself as its parent.
+        let parents: HashMap<Id, Id> = all.iter().map(|w| (w.id, w.parent_id)).collect();
+        let containers: HashSet<Id> = all
+            .iter()
+            .filter(|w| w.parent_id != w.id)
+            .map(|w| w.parent_id)
+            .collect();
+        // A frame allocates its background after it has drawn its contents into a child `Ui`, so the background is a sibling of that `Ui`, not its parent.
+        let mut backgrounds: HashMap<Id, Id> = HashMap::new();
+        for background in all.iter().filter(|w| !containers.contains(&w.id)) {
+            for content in all.iter().filter(|w| {
+                w.id != background.id
+                    && w.parent_id == background.parent_id
+                    && containers.contains(&w.id)
+                    && background.rect.contains_rect(w.rect)
+            }) {
+                backgrounds.insert(content.id, background.id);
+            }
+        }
+        let holds = |outer: Id, mut inner: Id| loop {
+            if backgrounds.get(&inner) == Some(&outer) {
+                return true;
+            }
+            match parents.get(&inner) {
+                Some(&parent) if parent != inner => {
+                    if parent == outer {
+                        return true;
+                    }
+                    inner = parent;
+                }
+                _ => return false,
+            }
+        };
+        let mut pairs = Vec::new();
+        for (_, rects) in widgets.layers() {
+            for (index, a) in rects.iter().enumerate() {
+                for b in &rects[index + 1..] {
+                    let shared = a.rect.intersect(b.rect);
+                    if shared.width() > 0.5
+                        && shared.height() > 0.5
+                        && !holds(a.id, b.id)
+                        && !holds(b.id, a.id)
+                    {
+                        pairs.push((a.rect, b.rect));
+                    }
+                }
+            }
+        }
+        pairs
+    }
 }
