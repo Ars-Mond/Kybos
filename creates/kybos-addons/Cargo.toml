@@ -1,0 +1,14 @@
+[package]
+name = "kybos-addons"
+description = "Kybos add-on analysis: lists the add-ons and extensions installed for a Blender build and reads which of them are enabled from userpref.blend."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kybos-core.workspace = true
+log.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true

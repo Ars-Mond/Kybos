@@ -1565,6 +1565,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kybos-addons"
+version = "0.1.0"
+dependencies = [
+ "kybos-core",
+ "log",
+ "serde",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "kybos-app"
 version = "0.1.0"
 dependencies = [

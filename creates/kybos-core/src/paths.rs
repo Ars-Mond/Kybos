@@ -149,6 +149,26 @@ pub fn blender_user_dir(series: Series) -> Option<PathBuf> {
     }
 }
 
+/// System-wide resource directory of a Blender series, shared by all users of the machine.
+///
+/// Blender looks for `scripts/` and `extensions/` here before the folder bundled with the build. Portable Linux builds have no such directory, so the result is `None` there.
+#[must_use]
+pub fn blender_system_dir(series: Series) -> Option<PathBuf> {
+    let series = series.to_string();
+    if cfg!(target_os = "windows") {
+        Some(
+            env_dir("ProgramData")?
+                .join("Blender Foundation")
+                .join("Blender")
+                .join(series),
+        )
+    } else if cfg!(target_os = "macos") {
+        Some(PathBuf::from("/Library/Application Support/Blender").join(series))
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
