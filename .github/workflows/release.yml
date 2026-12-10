@@ -37,9 +37,34 @@ jobs:
             exit 1
           fi
 
+  notices:
+    name: Third-party notices
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # The licences of every crate that Cargo compiles for the targets of the build matrix, taken from the crate sources, and of the fonts. The programs embed this file for their About section, and the release attaches it.
+      - name: Write the notices
+        run: |
+          mkdir dist
+          python3 .github/scripts/notices.py --package kybos-app --fonts creates/kybos-ui/assets/fonts/LICENSES.md --output dist/THIRD-PARTY-NOTICES.md \
+            x86_64-pc-windows-msvc aarch64-pc-windows-msvc x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: kybos-notices
+          path: dist/*
+          if-no-files-found: error
+
   build:
     name: Build ${{ matrix.platform }} ${{ matrix.arch }}
-    needs: check
+    needs: notices
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -57,7 +82,7 @@ jobs:
             platform: windows
             arch: aarch64
             exe: .exe
-          # A program needs a glibc at least as new as the symbol versions it links against, so Linux builds pin Ubuntu 24.04 instead of the newer ubuntu-latest to run on more distributions.
+          # Linux builds run on these runners but compile in an Ubuntu 22.04 container, see "Build in Ubuntu 22.04".
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             platform: linux
@@ -80,22 +105,40 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The build script of kybos-app embeds the file that KYBOS_NOTICES names.
+      - name: Download the notices
+        uses: actions/download-artifact@v8
+        with:
+          name: kybos-notices
+          path: notices
+
+      # Linux builds install their toolchain inside the container.
       - name: Setup Rust toolchain
+        if: matrix.platform != 'linux'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
 
-      # GTK 3 is linked at build time for the tray menu. AppIndicator, X11, Wayland and EGL are loaded at run time, so their development files are not needed.
-      - name: GTK 3 development files
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-dev pkg-config
-
       # No build cache: a run for a tag restores only caches saved for that tag or for the default branch, so the caches of earlier tags would never be used.
       - name: Build
+        if: matrix.platform != 'linux'
         shell: bash
+        env:
+          KYBOS_NOTICES: ${{ github.workspace }}/notices/THIRD-PARTY-NOTICES.md
         run: cargo build --release --locked -p kybos-app --target ${{ matrix.target }}
+
+      # A program needs a glibc at least as new as the symbol versions it links against, so Linux builds compile in Ubuntu 22.04, whose glibc 2.35 is old enough for Ubuntu 22.04, Debian 12 and newer distributions. Only the build runs in the container; the actions before and after it run on the host.
+      # The container gets rustup with the stable toolchain, a C compiler for aws-lc-sys, and GTK 3, which is linked at build time for the tray menu. AppIndicator, X11, Wayland and EGL are loaded at run time, so their development files are not needed.
+      - name: Build in Ubuntu 22.04
+        if: matrix.platform == 'linux'
+        run: |
+          docker run --rm --env DEBIAN_FRONTEND=noninteractive --env KYBOS_NOTICES=/work/notices/THIRD-PARTY-NOTICES.md --volume "$PWD:/work" --workdir /work ubuntu:22.04 bash -euo pipefail -c '
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev libgtk-3-dev pkg-config
+            curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            . "$HOME/.cargo/env"
+            cargo build --release --locked -p kybos-app --target ${{ matrix.target }}
+          '
 
       # Apple Silicon runs only signed code; a fresh ad hoc signature stays valid even if stripping symbols broke the one the linker made.
       - name: Sign ad hoc
@@ -119,12 +162,12 @@ jobs:
 
   release:
     name: Publish the release
-    needs: build
+    needs: [build, notices]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Download the builds
+      - name: Download the builds and the notices
         uses: actions/download-artifact@v8
         with:
           path: dist
@@ -169,13 +212,15 @@ jobs:
             echo
             echo "SHA-256 checksums: $(link SHA256SUMS SHA256SUMS)."
             echo
+            echo "Kybos contains fonts and Rust crates by other authors; their copyright notices and licences are in $(link THIRD-PARTY-NOTICES.md THIRD-PARTY-NOTICES.md)."
+            echo
             echo "- Windows may warn that the publisher is unknown: choose **More info**, then **Run anyway**."
             echo "- On macOS and Linux, make the downloaded file executable: \`chmod +x kybos-*\`."
             echo "- macOS refuses to open unsigned programs downloaded from the internet until the quarantine flag is removed: \`xattr -d com.apple.quarantine kybos-*\`."
             echo "- The Linux builds need glibc $glibc or newer and GTK 3. The tray icon needs \`libayatana-appindicator3\` or \`libappindicator3\`: without it Kybos runs without the tray icon, and closing the window quits it. File dialogs use \`xdg-desktop-portal\`, or \`zenity\` when no portal is running."
           } > notes.md
           cat notes.md
-          # Every file of the release has its link in the notes, and every link its file.
+          # Every file of the release, the notices included, has its link in the notes, and every link its file.
           diff <(grep -o "$base/[^)]*" notes.md | sed "s|^$base/||" | sort) <(ls dist | sort)
 
       - name: Publish

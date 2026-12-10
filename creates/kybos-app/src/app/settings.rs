@@ -1,16 +1,20 @@
-//! Settings page: library folder, interface, background behaviour, updates, `.blend` association and default launch options.
+//! Settings page: library folder, interface, background behaviour, updates, `.blend` association, default launch options, and the About section with the third-party notices.
 
-use egui::Ui;
+use egui::{CornerRadius, Frame, Margin, ScrollArea, Ui};
 use kybos_core::settings::UpdateSettings;
 use kybos_core::time::format_utc;
 use kybos_core::{InstalledBuild, Language, Series, Settings, ThemePreference};
 use kybos_platform::association::AssociationStatus;
-use kybos_ui::tokens::space;
+use kybos_ui::tokens::{radius, space};
 use kybos_ui::widgets::{self, Button, ControlSize, Strip};
 use kybos_ui::{Icon, Palette, Tone, Type};
 
 use super::{Action, KybosApp, editor};
 use crate::format::fill;
+use crate::notices;
+
+/// Height of the well that shows the third-party notices.
+const NOTICES_HEIGHT: f32 = 360.0;
 
 /// State of the settings page between frames.
 pub(super) struct SettingsView {
@@ -18,6 +22,10 @@ pub(super) struct SettingsView {
     extra_lts: String,
     /// Whether [`SettingsView::extra_lts`] failed to parse.
     extra_lts_invalid: bool,
+    /// Whether the About section shows the third-party notices.
+    notices_open: bool,
+    /// The notices wrapped into lines, with the width in characters they were wrapped for.
+    notices_lines: Option<(usize, Vec<String>)>,
 }
 
 impl SettingsView {
@@ -25,6 +33,8 @@ impl SettingsView {
         Self {
             extra_lts: format_series(&settings.extra_lts),
             extra_lts_invalid: false,
+            notices_open: false,
+            notices_lines: None,
         }
     }
 }
@@ -440,8 +450,77 @@ impl KybosApp {
                     self.actions.push(Action::OpenPath(log.clone()));
                 }
             });
+            ui.add_space(space::S5);
+            ui.label(Type::ControlS.rich(t.about_notices).color(p.ink));
+            if notices::TEXT.is_empty() {
+                ui.label(Type::Caption.rich(t.about_notices_missing).color(p.ink_2));
+                return;
+            }
+            ui.label(Type::Caption.rich(t.about_notices_help).color(p.ink_2));
+            ui.add_space(space::S2);
+            let view = &mut self.settings_view;
+            let label = if view.notices_open {
+                t.action_hide_notices
+            } else {
+                t.action_show_notices
+            };
+            if ui
+                .add(
+                    Button::ghost(label)
+                        .icon(Icon::File)
+                        .size(ControlSize::Small),
+                )
+                .clicked()
+            {
+                view.notices_open = !view.notices_open;
+            }
+            if view.notices_open {
+                ui.add_space(space::S2);
+                notices_well(ui, &mut view.notices_lines);
+            }
         });
     }
+}
+
+/// Shows the third-party notices in a scrolling well.
+///
+/// The lines are wrapped to the width of the well once per width, and only the visible ones are laid out, so the long text costs little per frame.
+fn notices_well(ui: &mut Ui, lines: &mut Option<(usize, Vec<String>)>) {
+    let p = Palette::of(ui);
+    let font = Type::Data.font();
+    let (row_height, char_width) = ui
+        .ctx()
+        .fonts_mut(|fonts| (fonts.row_height(&font), fonts.glyph_width(&font, 'M')));
+    Frame::new()
+        .fill(p.well)
+        .corner_radius(CornerRadius::same(radius::PART))
+        .inner_margin(Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            // The scroll bar floats over the text, so the lines stop short of it.
+            let scroll = &ui.spacing().scroll;
+            let bar = scroll.bar_inner_margin + scroll.bar_width + scroll.bar_outer_margin;
+            // The mono face gives every character the width of `M`; truncation is intended, as a partial character does not fit.
+            let width = ((ui.available_width() - bar) / char_width.max(1.0)).max(20.0) as usize;
+            if lines.as_ref().is_none_or(|(wrapped, _)| *wrapped != width) {
+                *lines = Some((width, notices::wrap(notices::TEXT, width)));
+            }
+            let lines = lines
+                .as_ref()
+                .map_or(&[][..], |(_, lines)| lines.as_slice());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ScrollArea::vertical()
+                .id_salt("third-party-notices")
+                .max_height(NOTICES_HEIGHT)
+                .auto_shrink([false, true])
+                .show_rows(ui, row_height, lines.len(), |ui, rows| {
+                    for line in lines.get(rows).unwrap_or_default() {
+                        ui.add(
+                            egui::Label::new(Type::Data.rich(line.as_str()).color(p.ink)).extend(),
+                        );
+                    }
+                });
+        });
 }
 
 #[cfg(test)]

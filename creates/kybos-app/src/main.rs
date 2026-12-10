@@ -11,6 +11,7 @@ mod format;
 mod i18n;
 mod icon;
 mod logger;
+mod notices;
 mod services;
 mod state;
 mod tray;

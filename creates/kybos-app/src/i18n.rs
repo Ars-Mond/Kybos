@@ -65,6 +65,7 @@ pub(crate) struct Strings {
     pub action_edit_defaults: &'static str,
     pub action_export: &'static str,
     pub action_favorite: &'static str,
+    pub action_hide_notices: &'static str,
     pub action_import: &'static str,
     pub action_install: &'static str,
     pub action_install_build: &'static str,
@@ -88,6 +89,7 @@ pub(crate) struct Strings {
     pub action_retry: &'static str,
     pub action_save: &'static str,
     pub action_scan_library: &'static str,
+    pub action_show_notices: &'static str,
     pub action_stop: &'static str,
     pub action_unregister: &'static str,
 
@@ -258,6 +260,9 @@ pub(crate) struct Strings {
     pub settings_launch_help: &'static str,
     pub settings_about: &'static str,
     pub about_version: &'static str,
+    pub about_notices: &'static str,
+    pub about_notices_help: &'static str,
+    pub about_notices_missing: &'static str,
 
     pub editor_title: &'static str,
     pub editor_defaults_title: &'static str,
@@ -367,6 +372,7 @@ pub(crate) static EN: Strings = Strings {
     action_edit_defaults: "Edit defaults",
     action_export: "Export profile",
     action_favorite: "Add to favourites",
+    action_hide_notices: "Hide licences",
     action_import: "Import profile",
     action_install: "Install",
     action_install_build: "Install build",
@@ -390,6 +396,7 @@ pub(crate) static EN: Strings = Strings {
     action_retry: "Retry",
     action_save: "Save",
     action_scan_library: "Scan library folder",
+    action_show_notices: "Show licences",
     action_stop: "Stop",
     action_unregister: "Unregister",
 
@@ -560,6 +567,9 @@ pub(crate) static EN: Strings = Strings {
     settings_launch_help: "Used by every build without options of its own.",
     settings_about: "About",
     about_version: "Version",
+    about_notices: "Third-party licences",
+    about_notices_help: "Kybos contains fonts and Rust crates by other authors, which are distributed under their own licences.",
+    about_notices_missing: "This build carries no licence texts: release builds do, and every release has them in THIRD-PARTY-NOTICES.md.",
 
     editor_title: "Launch options",
     editor_defaults_title: "Defaults for all builds",
@@ -669,6 +679,7 @@ pub(crate) static RU: Strings = Strings {
     action_edit_defaults: "Изменить параметры",
     action_export: "Экспортировать профиль",
     action_favorite: "Добавить в избранное",
+    action_hide_notices: "Скрыть лицензии",
     action_import: "Импортировать профиль",
     action_install: "Установить",
     action_install_build: "Установить сборку",
@@ -692,6 +703,7 @@ pub(crate) static RU: Strings = Strings {
     action_retry: "Повторить",
     action_save: "Сохранить",
     action_scan_library: "Найти сборки в папке библиотеки",
+    action_show_notices: "Показать лицензии",
     action_stop: "Остановить",
     action_unregister: "Отменить регистрацию",
 
@@ -862,6 +874,9 @@ pub(crate) static RU: Strings = Strings {
     settings_launch_help: "Применяются ко всем сборкам без собственных параметров.",
     settings_about: "О программе",
     about_version: "Версия",
+    about_notices: "Сторонние лицензии",
+    about_notices_help: "Kybos содержит шрифты и крейты Rust других авторов, которые распространяются по своим лицензиям.",
+    about_notices_missing: "В этой сборке нет текстов лицензий: они есть в релизных сборках и в файле THIRD-PARTY-NOTICES.md каждого релиза.",
 
     editor_title: "Параметры запуска",
     editor_defaults_title: "По умолчанию для всех сборок",
