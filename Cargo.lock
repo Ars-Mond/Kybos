@@ -1622,6 +1622,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kybos-pack"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "kybos-ui",
+]
+
+[[package]]
 name = "kybos-platform"
 version = "0.1.0"
 dependencies = [
