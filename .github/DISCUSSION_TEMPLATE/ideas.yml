@@ -1,0 +1,37 @@
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share an idea for Kybos. You can write in English or Russian. Once an idea takes shape, it can become a feature request.
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+      description: What would you like Kybos to do?
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem it solves
+      description: The situation where you miss this today.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Library
+        - Catalog and installing builds
+        - Updates
+        - Launch options
+        - Running instances
+        - Add-ons
+        - Profiles
+        - Tray
+        - .blend files
+        - Settings and interface
+        - Installers and packages
+        - Other
