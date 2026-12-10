@@ -11,3 +11,20 @@ name = "kybos"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
+eframe.workspace = true
+egui.workspace = true
+kybos-backup.workspace = true
+kybos-core.workspace = true
+kybos-platform.workspace = true
+kybos-remote.workspace = true
+kybos-ui.workspace = true
+log.workspace = true
+rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sys-locale.workspace = true
+tray-icon.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk.workspace = true
