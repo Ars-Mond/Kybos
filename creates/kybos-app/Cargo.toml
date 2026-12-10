@@ -14,6 +14,7 @@ path = "src/main.rs"
 anyhow.workspace = true
 eframe.workspace = true
 egui.workspace = true
+kybos-addons.workspace = true
 kybos-backup.workspace = true
 kybos-core.workspace = true
 kybos-platform.workspace = true

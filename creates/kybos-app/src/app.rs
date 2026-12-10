@@ -1,5 +1,6 @@
 //! The launcher window: state, background events, actions and the shell around the pages.
 
+mod addons;
 mod catalog;
 mod editor;
 mod library;
@@ -35,6 +36,7 @@ use crate::services::{Event, JobId, JobStage, Outcome, Services, Waker};
 use crate::state::State;
 use crate::tray::{Tray, TrayBuild, TrayCommand, TrayModel};
 
+use self::addons::AddonsView;
 use self::catalog::CatalogView;
 use self::editor::{EditorOutcome, LaunchEditor};
 use self::library::LibraryView;
@@ -51,6 +53,7 @@ enum Page {
     Library,
     Catalog,
     Running,
+    Addons,
     Profiles,
     Settings,
 }
@@ -144,6 +147,7 @@ pub(crate) struct KybosApp {
     catalog: CatalogView,
     library_view: LibraryView,
     running_view: RunningView,
+    addons_view: AddonsView,
     profiles: ProfilesView,
     settings_view: SettingsView,
     editor: Option<LaunchEditor>,
@@ -212,6 +216,7 @@ impl KybosApp {
             catalog: CatalogView::default(),
             library_view: LibraryView::default(),
             running_view: RunningView::default(),
+            addons_view: AddonsView::default(),
             profiles: ProfilesView::default(),
             editor: None,
         };
@@ -268,6 +273,9 @@ impl KybosApp {
                 }
             }
             Event::Finished { job, outcome } => self.on_finished(job, outcome),
+            Event::Addons { generation, report } => {
+                self.addons_view.on_report(generation, report);
+            }
         }
     }
 
@@ -281,6 +289,14 @@ impl KybosApp {
     fn quit(&mut self) {
         self.quitting = true;
         self.ctx.send_viewport_cmd(ViewportCommand::Close);
+    }
+
+    /// Opens `page`; the add-ons page rescans on every visit, since Blender may have changed its add-ons meanwhile.
+    fn navigate(&mut self, page: Page) {
+        if page == Page::Addons && self.page != page {
+            self.addons_view.invalidate();
+        }
+        self.page = page;
     }
 
     /// Hides the window instead of closing it while the tray icon exists.
@@ -662,7 +678,7 @@ impl KybosApp {
 
     fn apply(&mut self, action: Action) {
         match action {
-            Action::Navigate(page) => self.page = page,
+            Action::Navigate(page) => self.navigate(page),
             Action::Launch(id) => self.launch(&id),
             Action::ToggleFavorite(id) => {
                 if let Some(build) = self.library.get_mut(&id) {
@@ -1038,13 +1054,14 @@ impl KybosApp {
                 t.nav_running,
                 Some(self.running.len()),
             ),
+            (Page::Addons, Icon::Grid, t.nav_addons, None),
             (Page::Profiles, Icon::Box, t.nav_profiles, None),
             (Page::Settings, Icon::Settings, t.nav_settings, None),
         ];
         for (page, icon, label, count) in items {
             let count = count.filter(|n| *n > 0);
             if widgets::nav_item(ui, icon, label, self.page == page, count).clicked() {
-                self.page = page;
+                self.navigate(page);
             }
         }
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
@@ -1204,6 +1221,7 @@ impl eframe::App for KybosApp {
                                     Page::Library => self.library_page(ui),
                                     Page::Catalog => self.catalog_page(ui),
                                     Page::Running => self.running_page(ui),
+                                    Page::Addons => self.addons_page(ui),
                                     Page::Profiles => self.profiles_page(ui),
                                     Page::Settings => self.settings_page(ui),
                                 }

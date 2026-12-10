@@ -1583,6 +1583,7 @@ dependencies = [
  "eframe",
  "egui",
  "gtk",
+ "kybos-addons",
  "kybos-backup",
  "kybos-core",
  "kybos-platform",
