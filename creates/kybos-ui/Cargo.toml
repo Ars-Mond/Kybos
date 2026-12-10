@@ -1,0 +1,11 @@
+[package]
+name = "kybos-ui"
+description = "The DATUM design system for egui: tokens, fonts, icons and widgets used by Kybos."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+include = ["src/**/*", "assets/**/*", "Cargo.toml"]
+
+[dependencies]
+egui.workspace = true
