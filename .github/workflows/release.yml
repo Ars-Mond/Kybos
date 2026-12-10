@@ -278,7 +278,8 @@ jobs:
   macos-disk-image:
     name: macOS disk image
     needs: [check, icons, build]
-    runs-on: macos-latest
+    # lipo, codesign and hdiutil work on either architecture, and Intel runners wait less for capacity than arm64 ones.
+    runs-on: macos-26-intel
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
