@@ -1,0 +1,16 @@
+[package]
+name = "kybos-backup"
+description = "Kybos profile archives: export and import of Blender preferences, add-ons, themes and launcher settings as zip files with a JSON manifest."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kybos-core.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+zip.workspace = true

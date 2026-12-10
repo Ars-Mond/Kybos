@@ -273,6 +273,19 @@ name = "kybos-app"
 version = "0.1.0"
 
 [[package]]
+name = "kybos-backup"
+version = "0.1.0"
+dependencies = [
+ "kybos-core",
+ "log",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "zip",
+]
+
+[[package]]
 name = "kybos-core"
 version = "0.1.0"
 dependencies = [
