@@ -1,4 +1,4 @@
-//! Background work: network requests, installs, profile archives and the process monitor.
+//! Background work: network requests, installs, profile archives, add-on scans and the process monitor.
 //!
 //! Every task runs on its own thread and reports through one channel of [`Event`]s. The [`Waker`] asks egui for a frame after each event, so the app handles them even while the window is hidden.
 
@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use kybos_addons::{Report, ScanRequest};
 use kybos_backup::{
     Category, ImportOptions, ImportReport, ProfileArchive, Source, import_archive, plan_export,
     write_archive,
@@ -77,6 +78,8 @@ pub(crate) enum Event {
     },
     /// A job ended.
     Finished { job: JobId, outcome: Outcome },
+    /// Add-ons of a build; `generation` tells which request the report answers.
+    Addons { generation: u64, report: Report },
 }
 
 /// Phase of a job, shown next to its progress bar.
@@ -187,6 +190,14 @@ impl Services {
         self.spawn("kybos-releases", move |r| {
             let result = client.releases(series).map_err(|e| error_chain(&e));
             r.send(Event::Releases(series, result));
+        });
+    }
+
+    /// Lists the add-ons and extensions of a build.
+    pub(crate) fn scan_addons(&self, generation: u64, request: ScanRequest) {
+        self.spawn("kybos-addons", move |r| {
+            let report = kybos_addons::scan(&request);
+            r.send(Event::Addons { generation, report });
         });
     }
 

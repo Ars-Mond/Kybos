@@ -555,7 +555,12 @@ fn backup_path(data_dir: &std::path::Path, version: Version) -> PathBuf {
 }
 
 /// A drop-down of installed builds.
-fn build_combo(ui: &mut Ui, id: &str, builds: &[InstalledBuild], selected: &mut Option<BuildId>) {
+pub(super) fn build_combo(
+    ui: &mut Ui,
+    id: &str,
+    builds: &[InstalledBuild],
+    selected: &mut Option<BuildId>,
+) {
     let current = selected
         .as_ref()
         .and_then(|id| builds.iter().find(|b| &b.id == id))

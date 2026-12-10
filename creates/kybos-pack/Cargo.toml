@@ -1,0 +1,12 @@
+[package]
+name = "kybos-pack"
+description = "Release packaging helper for Kybos: writes the application icons that the installers use."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+kybos-ui.workspace = true

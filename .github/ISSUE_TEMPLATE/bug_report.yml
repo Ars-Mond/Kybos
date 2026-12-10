@@ -1,0 +1,65 @@
+name: 🐛 Bug report
+description: Something in Kybos does not work as it should.
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. You can write in English or Russian.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What went wrong, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open '...'
+        2. Click '...'
+        3. See the problem
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11 / macOS 15 / Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kybos version
+      description: Shown at the bottom of the sidebar.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How is Kybos installed?
+      options:
+        - Windows installer
+        - macOS disk image
+        - Debian package
+        - Portable executable
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: blender
+    attributes:
+      label: Blender builds involved
+      description: If the problem concerns particular builds, their versions and platforms.
+      placeholder: Blender 4.5.17 windows-x64
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: "The lines of `kybos.log` around the problem. The log is in `%LOCALAPPDATA%\\Kybos` on Windows, `~/Library/Application Support/Kybos` on macOS and `~/.local/share/kybos` on Linux."
+      render: text

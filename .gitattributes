@@ -1,0 +1,4 @@
+# Scripts and files read on Linux and macOS keep LF line endings in every checkout, including Windows ones that run them under WSL or Git Bash.
+*.sh text eol=lf
+*.desktop text eol=lf
+*.plist text eol=lf

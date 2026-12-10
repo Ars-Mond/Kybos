@@ -4,7 +4,9 @@ use egui::{Align, Id, Layout, Ui};
 use kybos_core::time::now_unix;
 use kybos_core::{InstalledBuild, RunningInstance};
 use kybos_ui::tokens::space;
-use kybos_ui::widgets::{self, Button, Confirm, ControlSize, DialogResult, Strip};
+use kybos_ui::widgets::{
+    self, Button, Confirm, ControlSize, DialogResult, IconButton, Strip, Variant,
+};
 use kybos_ui::{Icon, Palette, Tone, Type};
 
 use super::{Action, KybosApp, separator};
@@ -83,7 +85,16 @@ impl KybosApp {
                             let stop = Button::ghost(t.action_stop)
                                 .icon(Icon::Stop)
                                 .size(ControlSize::Small);
-                            if ui.add(stop).clicked() {
+                            // The facts do not wrap, so a row too narrow for the labelled button shows only its icon instead of covering them.
+                            let stopped = if stop.width(ui) <= ui.available_width() {
+                                ui.add(stop)
+                            } else {
+                                let icon = IconButton::new(Icon::Stop, t.action_stop)
+                                    .variant(Variant::Ghost)
+                                    .size(ControlSize::Small);
+                                ui.add(icon)
+                            };
+                            if stopped.clicked() {
                                 self.running_view.stop = Some((instance.pid, name.clone()));
                             }
                         });
@@ -144,7 +155,12 @@ fn duration(t: &Strings, seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use kybos_core::{Arch, BuildId, BuildSource, Os, Target, Version};
+
     use super::*;
+    use crate::app::testing::{draw, page_width};
     use crate::i18n;
 
     #[test]
@@ -153,5 +169,62 @@ mod tests {
         assert_eq!(duration(t, 30), t.duration_moment);
         assert_eq!(duration(t, 5 * 60), "5 min");
         assert_eq!(duration(t, 2 * 3600 + 7 * 60), "2 h 07 min");
+    }
+
+    #[test]
+    fn process_rows_fit_the_page_without_overlaps() {
+        let build = InstalledBuild {
+            id: BuildId("studio".to_owned()),
+            version: Version::new(4, 5, 3),
+            target: Target {
+                os: Os::Linux,
+                arch: Arch::X64,
+            },
+            path: PathBuf::from("/opt/blender/4.5"),
+            label: None,
+            favorite: false,
+            launch: None,
+            source: BuildSource::Imported,
+            installed_at: 0,
+        };
+        let now = now_unix();
+        // Long facts: a seven-digit PID, as Linux hands out by default, a session of several days and a heavy scene.
+        let instances = [
+            (1_234_567, 99 * 3600 + 59 * 60, 25_123_456_789),
+            (812, 61, 1_000),
+        ];
+        let mut problems = Vec::new();
+        for (language, t) in [("English", &i18n::EN), ("Russian", &i18n::RU)] {
+            for window in [1180.0, 900.0] {
+                let ctx = egui::Context::default();
+                kybos_ui::install(&ctx);
+                let mut app = KybosApp::for_tests(&ctx);
+                app.t = t;
+                app.library.builds = vec![build.clone()];
+                app.running = instances
+                    .iter()
+                    .map(|&(pid, uptime, memory)| RunningInstance {
+                        pid,
+                        build: build.id.clone(),
+                        started_at: now - uptime,
+                        memory,
+                    })
+                    .collect();
+                let width = page_width(window);
+                let drawn = draw(&ctx, width, |ui| app.running_page(ui));
+                if drawn.used.width() > width {
+                    problems.push(format!(
+                        "{language}, {window} wide window: the page takes {} of {width}",
+                        drawn.used.width()
+                    ));
+                }
+                for (a, b) in drawn.overlaps {
+                    problems.push(format!(
+                        "{language}, {window} wide window: {a:?} overlaps {b:?}"
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 }

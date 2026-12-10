@@ -5,14 +5,18 @@ on:
     tags:
       # Stable releases only, such as v1.0.0.
       - 'v[0-9]+.[0-9]+.[0-9]+'
+  # A manual run builds every download and keeps it as a workflow artifact; only a tag publishes a release.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   check:
-    name: Check the tag
+    name: Check the version
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -20,26 +24,93 @@ jobs:
           # The whole history with the branches, to tell whether master holds the tagged commit.
           fetch-depth: 0
 
+      # Every crate takes its version from the workspace, so the first `version` line of the root manifest is the version of the program.
+      - name: Read the workspace version
+        id: version
+        run: |
+          version=$(tr -d '\r' < Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)
+          if [ -z "$version" ]; then
+            echo "::error::Cannot read the workspace version from Cargo.toml"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       # A tag filter cannot name a branch, so a tag outside master stops the release here.
       - name: Tag is on master
+        if: github.ref_type == 'tag'
         run: |
           if ! git merge-base --is-ancestor HEAD origin/master; then
             echo "::error::Tag $GITHUB_REF_NAME is not on master; only tags on master are released"
             exit 1
           fi
 
-      # Every crate takes its version from the workspace, so the first `version` line of the root manifest is the version of the program.
       - name: Tag matches the workspace version
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version=$(tr -d '\r' < Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)
-          if [ "$version" != "${GITHUB_REF_NAME#v}" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match the workspace version $version in Cargo.toml"
+          if [ "$VERSION" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the workspace version $VERSION in Cargo.toml"
             exit 1
           fi
+          # The version badges of the READMEs are static text; a stale one is worth a warning but not a failed release.
+          for readme in README.md README.ru.md; do
+            if ! grep -q "badge/version-$VERSION-blue" "$readme"; then
+              echo "::warning file=$readme::The version badge in $readme does not show $VERSION"
+            fi
+          done
+
+  notices:
+    name: Third-party notices
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # The licences of every crate that Cargo compiles for the targets of the build matrix, taken from the crate sources, and of the fonts. The programs embed this file for their About section, and the release attaches it.
+      - name: Write the notices
+        run: |
+          mkdir dist
+          python3 .github/scripts/notices.py --package kybos-app --fonts creates/kybos-ui/assets/fonts/LICENSES.md --output dist/THIRD-PARTY-NOTICES.md \
+            x86_64-pc-windows-msvc aarch64-pc-windows-msvc x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: kybos-notices
+          path: dist/*
+          if-no-files-found: error
+
+  icons:
+    name: Icons
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # The Kybos mark in the formats of the installers: ICO for Windows, ICNS for macOS, PNG and SVG files of the freedesktop icon theme for Linux.
+      - name: Write the icons
+        run: cargo run --locked -p kybos-pack -- icons icons
+
+      # The name stays outside the kybos-* pattern of the release, so the icons are not published as downloads.
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: icons
+          path: icons
+          if-no-files-found: error
 
   build:
     name: Build ${{ matrix.platform }} ${{ matrix.arch }}
-    needs: check
+    needs: [check, notices, icons]
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -57,7 +128,7 @@ jobs:
             platform: windows
             arch: aarch64
             exe: .exe
-          # A program needs a glibc at least as new as the symbol versions it links against, so Linux builds pin Ubuntu 24.04 instead of the newer ubuntu-latest to run on more distributions.
+          # Linux builds run on these runners but compile in an Ubuntu 22.04 container, see "Build in Ubuntu 22.04".
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             platform: linux
@@ -76,26 +147,55 @@ jobs:
             arch: aarch64
 
     runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The build script of kybos-app embeds the file that KYBOS_NOTICES names.
+      - name: Download the notices
+        uses: actions/download-artifact@v8
+        with:
+          name: kybos-notices
+          path: notices
+
+      # The Debian package installs the icons.
+      - name: Download the icons
+        if: matrix.platform == 'linux'
+        uses: actions/download-artifact@v8
+        with:
+          name: icons
+          path: icons
+
+      # Linux builds install their toolchain inside the container.
       - name: Setup Rust toolchain
+        if: matrix.platform != 'linux'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
 
-      # GTK 3 is linked at build time for the tray menu. AppIndicator, X11, Wayland and EGL are loaded at run time, so their development files are not needed.
-      - name: GTK 3 development files
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-dev pkg-config
-
       # No build cache: a run for a tag restores only caches saved for that tag or for the default branch, so the caches of earlier tags would never be used.
       - name: Build
+        if: matrix.platform != 'linux'
         shell: bash
+        env:
+          KYBOS_NOTICES: ${{ github.workspace }}/notices/THIRD-PARTY-NOTICES.md
         run: cargo build --release --locked -p kybos-app --target ${{ matrix.target }}
+
+      # A program needs a glibc at least as new as the symbol versions it links against, so Linux builds compile in Ubuntu 22.04, whose glibc 2.35 is old enough for Ubuntu 22.04, Debian 12 and newer distributions. Only the build and the Debian package are made in the container; the actions before and after them run on the host.
+      # The container gets rustup with the stable toolchain, a C compiler for aws-lc-sys, and GTK 3, which is linked at build time for the tray menu. AppIndicator, X11, Wayland and EGL are loaded at run time, so their development files are not needed. dpkg-dev derives the dependencies of the Debian package from the libraries of this system.
+      - name: Build in Ubuntu 22.04
+        if: matrix.platform == 'linux'
+        run: |
+          docker run --rm --env DEBIAN_FRONTEND=noninteractive --env KYBOS_NOTICES=/work/notices/THIRD-PARTY-NOTICES.md --env VERSION --volume "$PWD:/work" --workdir /work ubuntu:22.04 bash -euo pipefail -c '
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl dpkg-dev gcc libc6-dev libgtk-3-dev pkg-config
+            curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            . "$HOME/.cargo/env"
+            cargo build --release --locked -p kybos-app --target ${{ matrix.target }}
+            bash packaging/linux/build-deb.sh target/${{ matrix.target }}/release/kybos "$VERSION" icons "target/deb/kybos-$VERSION-linux-${{ matrix.arch }}.deb" notices/THIRD-PARTY-NOTICES.md
+          '
 
       # Apple Silicon runs only signed code; a fresh ad hoc signature stays valid even if stripping symbols broke the one the linker made.
       - name: Sign ad hoc
@@ -105,9 +205,11 @@ jobs:
       - name: Collect the program
         shell: bash
         run: |
-          version="${GITHUB_REF_NAME#v}"
           mkdir dist
-          cp "target/${{ matrix.target }}/release/kybos${{ matrix.exe }}" "dist/kybos-$version-${{ matrix.platform }}-${{ matrix.arch }}${{ matrix.exe }}"
+          cp "target/${{ matrix.target }}/release/kybos${{ matrix.exe }}" "dist/kybos-$VERSION-${{ matrix.platform }}-${{ matrix.arch }}${{ matrix.exe }}"
+          if [ "${{ matrix.platform }}" = linux ]; then
+            cp "target/deb/kybos-$VERSION-linux-${{ matrix.arch }}.deb" dist/
+          fi
           ls -l dist
 
       - name: Upload
@@ -117,14 +219,102 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  windows-installers:
+    name: Windows installers
+    needs: [check, notices, icons, build]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the programs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: kybos-windows-*
+          path: programs
+          merge-multiple: true
+
+      - name: Download the icons
+        uses: actions/download-artifact@v8
+        with:
+          name: icons
+          path: icons
+
+      - name: Download the notices
+        uses: actions/download-artifact@v8
+        with:
+          name: kybos-notices
+          path: notices
+
+      # The runner image has no Inno Setup; a fixed version keeps the installers from changing with the image.
+      - name: Install Inno Setup
+        run: choco install innosetup --version=6.7.1 --no-progress -y
+
+      # One x64 runner compiles both installers: Inno Setup builds an installer for any architecture.
+      - name: Build the installers
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          foreach ($arch in @(@{ inno = 'x64'; name = 'x86_64' }, @{ inno = 'arm64'; name = 'aarch64' })) {
+            & $iscc "/DAppVersion=$env:VERSION" "/DArch=$($arch.inno)" "/DSourceExe=$PWD\programs\kybos-$env:VERSION-windows-$($arch.name).exe" "/DIconFile=$PWD\icons\kybos.ico" "/DNoticesFile=$PWD\notices\THIRD-PARTY-NOTICES.md" "/DOutputDir=$PWD\dist" packaging\windows\kybos.iss
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed for $($arch.name)" }
+          }
+          Get-ChildItem dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: kybos-windows-installers
+          path: dist/*
+          if-no-files-found: error
+
+  macos-disk-image:
+    name: macOS disk image
+    needs: [check, icons, build]
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the programs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: kybos-macos-*
+          path: programs
+          merge-multiple: true
+
+      - name: Download the icons
+        uses: actions/download-artifact@v8
+        with:
+          name: icons
+          path: icons
+
+      # Artifacts do not keep the executable bit; the signatures are inside the files and survive.
+      - name: Build the disk image
+        run: |
+          chmod +x programs/*
+          bash packaging/macos/build-dmg.sh "programs/kybos-$VERSION-macos-x86_64" "programs/kybos-$VERSION-macos-aarch64" "$VERSION" icons "dist/kybos-$VERSION-macos-universal.dmg"
+          ls -l dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: kybos-macos-disk-image
+          path: dist/*
+          if-no-files-found: error
+
   release:
     name: Publish the release
-    needs: build
+    if: github.ref_type == 'tag'
+    needs: [check, notices, build, windows-installers, macos-disk-image]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Download the builds
+      - name: Download the downloads and the notices
         uses: actions/download-artifact@v8
         with:
           path: dist
@@ -133,50 +323,50 @@ jobs:
 
       - name: Checksums and release notes
         shell: bash
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
           (cd dist && sha256sum kybos-* > SHA256SUMS)
-          # The newest glibc symbol version the Linux builds require is the oldest glibc they run on; readelf reads ELF files of any architecture.
-          glibc=$(readelf -W -V dist/kybos-*-linux-* | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n 1 || true)
+          # The newest glibc symbol version the Linux programs require is the oldest glibc they run on; readelf reads ELF files of any architecture.
+          glibc=$(readelf -W -V dist/kybos-*-linux-x86_64 dist/kybos-*-linux-aarch64 | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n 1 || true)
           if [ -z "$glibc" ]; then
-            echo "::error::Cannot read the glibc version the Linux builds need"
+            echo "::error::Cannot read the glibc version the Linux programs need"
             exit 1
           fi
-          # A link labelled `$1` to the file `$2` of the release.
+          # A link to the release file `$1`, labelled with its name.
           link() {
-            echo "[$1]($base/$2)"
+            echo "[$1]($base/$1)"
           }
-          # A row of the table labelled `$1`: the program built for the system `$2` and the architecture `$3`.
+          # A row of the table: the system `$1`, its installer `$2` and its portable executable `$3`.
           row() {
-            local file="kybos-$version-$2-$3"
-            if [ "$2" = windows ]; then
-              file="$file.exe"
-            fi
-            echo "| $1 | $(link "$file" "$file") |"
+            echo "| $1 | $(link "$2") | $(link "$3") |"
           }
           {
-            echo "Kybos $version, the Blender launcher. Each download is a single executable with nothing to install."
+            echo "Kybos $VERSION, the Blender launcher."
             echo
-            echo "| System | Download |"
-            echo "| --- | --- |"
-            row "Windows x86-64" windows x86_64
-            row "Windows ARM64" windows aarch64
-            row "macOS Apple Silicon" macos aarch64
-            row "macOS Intel" macos x86_64
-            row "Linux x86-64" linux x86_64
-            row "Linux ARM64" linux aarch64
+            echo "| System | Installer | Portable executable |"
+            echo "| --- | --- | --- |"
+            row "Windows x86-64" "kybos-$VERSION-windows-x86_64-setup.exe" "kybos-$VERSION-windows-x86_64.exe"
+            row "Windows ARM64" "kybos-$VERSION-windows-aarch64-setup.exe" "kybos-$VERSION-windows-aarch64.exe"
+            row "macOS Apple Silicon" "kybos-$VERSION-macos-universal.dmg" "kybos-$VERSION-macos-aarch64"
+            row "macOS Intel" "kybos-$VERSION-macos-universal.dmg" "kybos-$VERSION-macos-x86_64"
+            row "Linux x86-64" "kybos-$VERSION-linux-x86_64.deb" "kybos-$VERSION-linux-x86_64"
+            row "Linux ARM64" "kybos-$VERSION-linux-aarch64.deb" "kybos-$VERSION-linux-aarch64"
             echo
-            echo "SHA-256 checksums: $(link SHA256SUMS SHA256SUMS)."
+            echo "SHA-256 checksums: $(link SHA256SUMS)."
             echo
-            echo "- Windows may warn that the publisher is unknown: choose **More info**, then **Run anyway**."
-            echo "- On macOS and Linux, make the downloaded file executable: \`chmod +x kybos-*\`."
-            echo "- macOS refuses to open unsigned programs downloaded from the internet until the quarantine flag is removed: \`xattr -d com.apple.quarantine kybos-*\`."
-            echo "- The Linux builds need glibc $glibc or newer and GTK 3. The tray icon needs \`libayatana-appindicator3\` or \`libappindicator3\`: without it Kybos runs without the tray icon, and closing the window quits it. File dialogs use \`xdg-desktop-portal\`, or \`zenity\` when no portal is running."
+            echo "Kybos contains fonts and Rust crates by other authors; their copyright notices and licences are in $(link THIRD-PARTY-NOTICES.md)."
+            echo
+            echo "- **Windows installer:** installs Kybos for the current user without administrator rights, or for all users, with a Start menu shortcut and an uninstaller. Windows may warn that the publisher is unknown: choose **More info**, then **Run anyway**."
+            echo "- **macOS disk image:** one app for Apple Silicon and Intel Macs; drag Kybos to Applications. Kybos is not notarized, so remove the quarantine flag before the first start: \`xattr -dr com.apple.quarantine /Applications/Kybos.app\`."
+            echo "- **Debian package:** for Ubuntu 22.04, Debian 12 and newer: \`sudo apt install ./kybos-$VERSION-linux-x86_64.deb\`."
+            echo "- **Portable executables** need nothing installed. On macOS and Linux, make the file executable: \`chmod +x kybos-*\`; on macOS also remove the quarantine flag: \`xattr -d com.apple.quarantine kybos-*\`."
+            echo "- The Linux programs need glibc $glibc or newer and GTK 3. The tray icon needs \`libayatana-appindicator3\` or \`libappindicator3\`: without it Kybos runs without the tray icon, and closing the window quits it. File dialogs use \`xdg-desktop-portal\`, or \`zenity\` when no portal is running."
           } > notes.md
           cat notes.md
-          # Every file of the release has its link in the notes, and every link its file.
-          diff <(grep -o "$base/[^)]*" notes.md | sed "s|^$base/||" | sort) <(ls dist | sort)
+          # Every file of the release, the notices included, has its link in the notes, and every link its file.
+          diff <(grep -o "$base/[^)]*" notes.md | sed "s|^$base/||" | sort -u) <(ls dist | sort)
 
       - name: Publish
         env:

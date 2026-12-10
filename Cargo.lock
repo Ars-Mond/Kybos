@@ -1565,6 +1565,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kybos-addons"
+version = "0.1.0"
+dependencies = [
+ "kybos-core",
+ "log",
+ "serde",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "kybos-app"
 version = "0.1.0"
 dependencies = [
@@ -1572,6 +1583,7 @@ dependencies = [
  "eframe",
  "egui",
  "gtk",
+ "kybos-addons",
  "kybos-backup",
  "kybos-core",
  "kybos-platform",
@@ -1607,6 +1619,14 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kybos-pack"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "kybos-ui",
 ]
 
 [[package]]

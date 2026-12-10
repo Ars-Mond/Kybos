@@ -1,0 +1,20 @@
+name: ❓ Question
+description: Ask how to do something with Kybos.
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in English or Russian. Questions can also go to the Q&A category of the discussions.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Your system, Kybos version and what you have tried.

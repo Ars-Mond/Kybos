@@ -1,10 +1,17 @@
 # Kybos
 
-English | [Русский](README.ru.md)
+[![Русский](https://img.shields.io/badge/README-Русский-blue)](README.ru.md)
+![Version](https://img.shields.io/badge/version-0.1.0-blue)
+![License](https://img.shields.io/badge/license-AGPL--3.0-green)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+![Built with Rust and egui](https://img.shields.io/badge/built%20with-Rust%20%2B%20egui-orange)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ars_mond)
 
 Kybos is a launcher and version manager for [Blender](https://www.blender.org/) that lives in the system tray. It installs official releases from download.blender.org, keeps any number of builds side by side on any drive, starts each of them with its own launch options and keeps the series you use up to date with patch releases.
 
 Kybos runs on Windows, macOS and Linux, on x86-64 and ARM64. It is an independent project and is not affiliated with the Blender Foundation.
+
+![The library: installed Blender builds with their launch, favourite and folder actions](docs/screenshots/en/library.png)
 
 ## Features
 
@@ -15,30 +22,38 @@ Kybos runs on Windows, macOS and Linux, on x86-64 and ARM64. It is an independen
 - **Running instances.** Every Blender process of a library build, including ones started outside Kybos, with its process ID, uptime and memory use. A process can be stopped from there.
 - **Patch updates.** Every 24 hours by default (anywhere from 1 hour to 1 week), Kybos looks for newer patch releases of the series you have installed: 4.2.3 is offered 4.2.5, never 4.3 or 5.0. Updates of LTS series can install themselves; the new build takes over the favourite mark and the launch options of the one it replaces, which can then be deleted. Kybos recognises LTS series on its own, and you can mark more in the settings.
 - **`.blend` files.** Choose the build that opens `.blend` files. On Windows and Linux the files open through Kybos, so the build's launch options apply; on macOS the build's `Blender.app` is registered directly.
+- **Add-ons.** One list of the add-ons and extensions installed for a build, marked enabled, disabled or missing (enabled in the preferences, but the files are gone), with versions and authors. Filter by state and type, search, and sort by name, author or state. Copy an add-on's name, its name with the version or its full path, or export the shown list to a text file, one add-on per line. Kybos reads `userpref.blend`, `bl_info` and extension manifests the way Blender does, without starting Blender.
 - **Profiles.** Move preferences and keymap, the startup file, bookmarks, add-ons, extensions, themes, presets, startup scripts, studio lights and Kybos's own settings between builds, machines and systems as one zip archive with a JSON manifest. Import verifies the checksum of every file and can back up the files it replaces.
 - **Interface** in English and Russian, with light and dark themes; both follow the system by default.
 
 Kybos runs as a single instance: starting it again brings the open window forward. It needs no administrator rights, because everything it registers belongs to the current user.
 
+## Screenshots
+
+| Catalog | Add-ons | Settings |
+| --- | --- | --- |
+| ![Catalog of official releases with the series and the releases of the selected one](docs/screenshots/en/catalog.png) | ![Add-ons of a build with counts, filters and the list](docs/screenshots/en/addons.png) | ![Settings: library folder, language and theme](docs/screenshots/en/settings.png) |
+
 ## Download
 
-Download Kybos from the [Releases](https://github.com/Ars-Mond/Kybos/releases/latest) page. Each file is a single executable with nothing to install:
+Download Kybos from the [Releases](https://github.com/Ars-Mond/Kybos/releases/latest) page. Every system has an installer and a portable executable that needs nothing installed:
 
-| System | File |
-| --- | --- |
-| Windows x86-64 | `kybos-<version>-windows-x86_64.exe` |
-| Windows ARM64 | `kybos-<version>-windows-aarch64.exe` |
-| macOS Apple Silicon | `kybos-<version>-macos-aarch64` |
-| macOS Intel | `kybos-<version>-macos-x86_64` |
-| Linux x86-64 | `kybos-<version>-linux-x86_64` |
-| Linux ARM64 | `kybos-<version>-linux-aarch64` |
+| System | Installer | Portable executable |
+| --- | --- | --- |
+| Windows x86-64 | `kybos-<version>-windows-x86_64-setup.exe` | `kybos-<version>-windows-x86_64.exe` |
+| Windows ARM64 | `kybos-<version>-windows-aarch64-setup.exe` | `kybos-<version>-windows-aarch64.exe` |
+| macOS Apple Silicon | `kybos-<version>-macos-universal.dmg` | `kybos-<version>-macos-aarch64` |
+| macOS Intel | `kybos-<version>-macos-universal.dmg` | `kybos-<version>-macos-x86_64` |
+| Linux x86-64 | `kybos-<version>-linux-x86_64.deb` | `kybos-<version>-linux-x86_64` |
+| Linux ARM64 | `kybos-<version>-linux-aarch64.deb` | `kybos-<version>-linux-aarch64` |
 
 `SHA256SUMS` in the same release lists the checksums of the files.
 
-- **Windows** may warn that the publisher is unknown: choose **More info**, then **Run anyway**.
-- **macOS and Linux:** make the downloaded file executable with `chmod +x kybos-*`.
-- **macOS** refuses to open unsigned programs downloaded from the internet until the quarantine flag is removed: `xattr -d com.apple.quarantine kybos-*`.
-- **Linux** builds need GTK 3 and a glibc no older than the version named in the release notes. The tray icon needs `libayatana-appindicator3` or `libappindicator3`; without it Kybos works without the tray icon, and closing the window quits it. File dialogs use `xdg-desktop-portal`, or `zenity` when no portal is running.
+- **Windows installer:** installs Kybos for the current user without administrator rights, or for all users, with a Start menu shortcut and an uninstaller. The uninstaller removes the autostart entry and the `.blend` association of the installed copy and keeps your settings and Blender builds. Windows may warn that the publisher is unknown: choose **More info**, then **Run anyway**.
+- **macOS disk image:** one app for Apple Silicon and Intel Macs; drag Kybos to Applications. Kybos is not notarized, so macOS refuses to open it until the quarantine flag is removed: `xattr -dr com.apple.quarantine /Applications/Kybos.app`.
+- **Debian package:** for Ubuntu 22.04, Debian 12 and newer. It adds Kybos to the application menu and installs the libraries it needs: `sudo apt install ./kybos-<version>-linux-x86_64.deb`.
+- **Portable executables:** on macOS and Linux, make the downloaded file executable with `chmod +x kybos-*`; on macOS also remove the quarantine flag: `xattr -d com.apple.quarantine kybos-*`.
+- **Linux** programs need GTK 3 and a glibc no older than the version named in the release notes. The tray icon needs `libayatana-appindicator3` or `libappindicator3`; without it Kybos works without the tray icon, and closing the window quits it. File dialogs use `xdg-desktop-portal`, or `zenity` when no portal is running.
 
 ## Getting started
 
@@ -86,6 +101,12 @@ The executable is `target/release/kybos` (`kybos.exe` on Windows). `cargo run -p
 
 The TLS library compiles C code, so a C compiler is needed: the Visual Studio C++ build tools on Windows (plus their Clang component on ARM64), the Xcode command line tools on macOS, and GCC or Clang on Linux. On Linux the tray menu also needs the GTK 3 development files, for example `sudo apt install libgtk-3-dev pkg-config` on Debian and Ubuntu.
 
+The release workflow builds the installers from the files in `packaging/`, and the same commands work locally. `cargo run -p kybos-pack -- icons <dir>` first writes the icons they need into `<dir>`. Then:
+
+- **Windows**, with [Inno Setup](https://jrsoftware.org/isinfo.php) 6: `iscc /DAppVersion=0.1.0 /DArch=x64 /DSourceExe=target\release\kybos.exe /DIconFile=<dir>\kybos.ico packaging\windows\kybos.iss`
+- **Debian and Ubuntu**, with `dpkg-dev`: `packaging/linux/build-deb.sh target/release/kybos 0.1.0 <dir> kybos.deb`
+- **macOS**, from an x86-64 and an ARM64 build: `packaging/macos/build-dmg.sh <x86-64 kybos> <arm64 kybos> 0.1.0 <dir> Kybos.dmg`
+
 The crates live in `creates/`:
 
 | Crate | Purpose |
@@ -95,11 +116,15 @@ The crates live in `creates/`:
 | `kybos-remote` | Release index of download.blender.org, downloads, checksum verification and unpacking |
 | `kybos-platform` | System integration: autostart, `.blend` association and the single instance |
 | `kybos-backup` | Profile archives |
-| `kybos-ui` | The DATUM design system for egui: tokens, fonts, icons and widgets |
+| `kybos-addons` | Add-on analysis: the installed add-ons and extensions of a build and the enabled ones from `userpref.blend` |
+| `kybos-ui` | The DATUM design system for egui: tokens, fonts, icons, the Kybos mark and widgets |
+| `kybos-pack` | Release packaging: writes the installer icons (ICO, ICNS, PNG and SVG) from the Kybos mark |
 
 ## Releases
 
-A tag `vX.Y.Z` on a commit of `master` starts the [release workflow](.github/workflows/release.yml). It checks that the tag matches `version` in the root `Cargo.toml`, builds Kybos for Windows, macOS and Linux on x86-64 and ARM64, and publishes a GitHub release with the six executables, their checksums and release notes. Push `master` before the tag:
+A tag `vX.Y.Z` on a commit of `master` starts the [release workflow](.github/workflows/release.yml). It checks that the tag matches `version` in the root `Cargo.toml`, builds Kybos for Windows, macOS and Linux on x86-64 and ARM64, packs the Windows installers, the macOS disk image and the Debian packages, and publishes a GitHub release with them, the portable executables, their checksums and release notes. Running the workflow by hand from the Actions tab builds the same files without publishing them; they stay attached to the run as artifacts.
+
+Update the version badge at the top of both READMEs together with `version` in `Cargo.toml`; the workflow warns when a badge shows another version. Push `master` before the tag:
 
 ```sh
 git push origin master

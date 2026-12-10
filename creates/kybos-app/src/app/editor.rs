@@ -9,6 +9,9 @@ use kybos_ui::{Icon, Palette, Type};
 
 use crate::i18n::Strings;
 
+/// Width of the dialog's contents.
+const WIDTH: f32 = 600.0;
+
 /// Result of showing the editor for one frame.
 pub(super) enum EditorOutcome {
     /// Still open.
@@ -55,7 +58,7 @@ impl LaunchEditor {
             .frame(widgets::raised_frame(p))
             .backdrop_color(p.scrim)
             .show(ctx, |ui| {
-                ui.set_width(600.0);
+                ui.set_width(WIDTH);
                 ui.label(Type::DisplayS.rich(t.editor_title).color(p.ink));
                 ui.label(Type::Label.rich(&self.title).color(p.ink_3));
                 ui.add_space(space::S4);
@@ -129,10 +132,16 @@ impl LaunchEditor {
         ui.add_space(space::S3);
         widgets::field(ui, t.option_python_script, None, None, |ui| {
             ui.horizontal(|ui| {
-                widgets::text_field(ui, &mut options.python_script, "");
-                if ui
-                    .add(Button::ghost(t.action_browse).size(ControlSize::Small))
-                    .clicked()
+                let browse = Button::ghost(t.action_browse).size(ControlSize::Small);
+                // A text field takes all the width it is given, so it gets only what the button leaves; otherwise the button lands past the dialog's edge and widens it.
+                let field_width =
+                    (ui.available_width() - browse.width(ui) - ui.spacing().item_spacing.x)
+                        .max(0.0);
+                ui.scope(|ui| {
+                    ui.set_max_width(field_width);
+                    widgets::text_field(ui, &mut options.python_script, "");
+                });
+                if ui.add(browse).clicked()
                     && let Some(path) = rfd::FileDialog::new()
                         .add_filter("Python", &["py"])
                         .pick_file()
@@ -246,7 +255,63 @@ pub(super) fn preview_frame(ui: &mut Ui, command: &str) {
 
 #[cfg(test)]
 mod tests {
+    use egui::Rect;
+
     use super::*;
+    use crate::app::testing::draw;
+    use crate::i18n;
+
+    #[test]
+    fn fields_stay_within_the_dialog() {
+        let options = LaunchOptions {
+            python_script: "D:/Studio/Pipeline/startup/render_farm_setup.py".to_owned(),
+            env: vec![EnvVar {
+                key: "BLENDER_USER_SCRIPTS".to_owned(),
+                value: "D:/Studio/Pipeline/blender/scripts".to_owned(),
+                enabled: true,
+            }],
+            ..LaunchOptions::default()
+        };
+        let mut problems = Vec::new();
+        for (language, t) in [("English", &i18n::EN), ("Russian", &i18n::RU)] {
+            let ctx = egui::Context::default();
+            kybos_ui::install(&ctx);
+            let mut editor = LaunchEditor::new(
+                Some(BuildId("studio".to_owned())),
+                "Blender 4.5.3".to_owned(),
+                Some(options.clone()),
+                &LaunchOptions::default(),
+            );
+            // The dialog is measured in a pass of its own the first time it is shown.
+            for _ in 0..2 {
+                draw(&ctx, 800.0, |ui| {
+                    editor.show(ui.ctx(), t);
+                });
+            }
+            let frame = widgets::raised_frame(Palette::of_ctx(&ctx));
+            let expected = WIDTH + frame.total_margin().sum().x;
+            // The backdrop and the dialog's area cover the whole screen.
+            let screen = ctx.content_rect();
+            let width = ctx.viewport(|viewport| {
+                viewport
+                    .prev_pass
+                    .widgets
+                    .layers()
+                    .filter(|(layer, _)| layer.order == egui::Order::Foreground)
+                    .flat_map(|(_, rects)| rects)
+                    .map(|w| w.rect)
+                    .filter(|rect| rect.is_positive() && *rect != screen)
+                    .fold(Rect::NOTHING, Rect::union)
+                    .width()
+            });
+            if width > expected + 0.5 {
+                problems.push(format!(
+                    "{language}: the dialog is {width} wide instead of {expected}"
+                ));
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
 
     #[test]
     fn preview_quotes_arguments_with_spaces() {
