@@ -8,6 +8,31 @@ edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 
+[workspace.dependencies]
+kybos-core = { path = "creates/kybos-core" }
+kybos-remote = { path = "creates/kybos-remote" }
+kybos-platform = { path = "creates/kybos-platform" }
+kybos-backup = { path = "creates/kybos-backup" }
+kybos-ui = { path = "creates/kybos-ui" }
+
+anyhow = "1.0.105"
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11"] }
+egui = "0.38.0"
+gtk = "0.18"
+log = { version = "0.4.35", features = ["std"] }
+rfd = "0.18.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+sys-locale = "0.3.2"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+thiserror = "2.0.21"
+tray-icon = "0.28.0"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
+windows-sys = "0.61.2"
+winreg = "0.56.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
