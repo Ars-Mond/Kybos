@@ -2,10 +2,12 @@
 //!
 //! Every control has all of its states and no two look alike: hover steps the fill one surface (`plate` to `well`, `signal` to `signal_hover`), pressed moves 1 px down, selection uses the signal fill with `on_signal` content at a heavier weight, disabled is drawn at [`OPACITY_DISABLED`], and keyboard focus shows a 2 px ink outline inside a 6 px signal halo.
 
+use std::sync::Arc;
+
 use egui::{
-    Align, Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id, InnerResponse,
-    Layout, Margin, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, TextEdit, Ui,
-    Vec2, Widget, WidgetInfo, pos2, vec2,
+    Align, Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Galley, Id,
+    InnerResponse, Layout, Margin, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind,
+    TextEdit, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 
 use crate::fonts::{TEXT_SEMIBOLD, Type};
@@ -224,23 +226,42 @@ impl Button {
         self.fill_width = fill;
         self
     }
+
+    /// The width the button takes when it is added to `ui`.
+    #[must_use]
+    pub fn width(&self, ui: &Ui) -> f32 {
+        let (_, content) = self.layout(ui);
+        self.outer_width(ui, content)
+    }
+
+    /// Lays out the label and returns it with the width of the content: the label, its icons and the gaps between them.
+    fn layout(&self, ui: &Ui) -> (Arc<Galley>, f32) {
+        let galley =
+            ui.painter()
+                .layout_no_wrap(self.label.clone(), self.size.font(), Color32::PLACEHOLDER);
+        let icon_width = |icon: Option<Icon>| icon.map_or(0.0, |_| self.size.icon() + space::S2);
+        let content = icon_width(self.icon) + galley.size().x + icon_width(self.icon_end);
+        (galley, content)
+    }
+
+    /// Width of the button around content `content` points wide.
+    fn outer_width(&self, ui: &Ui, content: f32) -> f32 {
+        let width = (content + self.size.padding() * 2.0).max(self.min_width);
+        if self.fill_width {
+            width.max(ui.available_width())
+        } else {
+            width
+        }
+    }
 }
 
 impl Widget for Button {
     fn ui(self, ui: &mut Ui) -> Response {
         let p = Palette::of(ui);
-        let font = self.size.font();
-        let galley = ui
-            .painter()
-            .layout_no_wrap(self.label.clone(), font, Color32::PLACEHOLDER);
+        let (galley, content) = self.layout(ui);
+        let width = self.outer_width(ui, content);
         let icon_size = self.size.icon();
         let gap = space::S2;
-        let icon_width = |icon: Option<Icon>| icon.map_or(0.0, |_| icon_size + gap);
-        let content = icon_width(self.icon) + galley.size().x + icon_width(self.icon_end);
-        let mut width = (content + self.size.padding() * 2.0).max(self.min_width);
-        if self.fill_width {
-            width = width.max(ui.available_width());
-        }
         let sense = if self.enabled {
             Sense::click()
         } else {
@@ -1245,4 +1266,41 @@ pub fn rect_point(rect: Rect, fx: f32, fy: f32) -> Pos2 {
         egui::lerp(rect.left()..=rect.right(), fx),
         egui::lerp(rect.top()..=rect.bottom(), fy),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buttons_take_the_width_they_report() {
+        let ctx = egui::Context::default();
+        crate::install(&ctx);
+        let mut widths = Vec::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            widths.clear();
+            for button in [
+                Button::new("Launch"),
+                Button::new("Launch").icon(Icon::Play),
+                Button::ghost("Install update")
+                    .icon(Icon::Download)
+                    .icon_end(Icon::ChevronDown)
+                    .size(ControlSize::Small),
+                Button::primary("OK").min_width(120.0),
+                Button::new("Wide").fill_width(true),
+            ] {
+                let reported = button.width(ui);
+                widths.push((reported, ui.add(button).rect.width()));
+            }
+        });
+        // There is no renderer to upload the font atlas to.
+        output.textures_delta.clear();
+        assert_eq!(widths.len(), 5);
+        for (reported, taken) in widths {
+            assert!(
+                (reported - taken).abs() < 0.01,
+                "reported {reported}, took {taken}"
+            );
+        }
+    }
 }
