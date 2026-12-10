@@ -1,0 +1,189 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      # Stable releases only, such as v1.0.0.
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The whole history with the branches, to tell whether master holds the tagged commit.
+          fetch-depth: 0
+
+      # A tag filter cannot name a branch, so a tag outside master stops the release here.
+      - name: Tag is on master
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/master; then
+            echo "::error::Tag $GITHUB_REF_NAME is not on master; only tags on master are released"
+            exit 1
+          fi
+
+      # Every crate takes its version from the workspace, so the first `version` line of the root manifest is the version of the program.
+      - name: Tag matches the workspace version
+        run: |
+          version=$(tr -d '\r' < Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)
+          if [ "$version" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the workspace version $version in Cargo.toml"
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.platform }} ${{ matrix.arch }}
+    needs: check
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every build runs on a runner of its own architecture, so no cross toolchain is needed.
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            platform: windows
+            arch: x86_64
+            exe: .exe
+          # aws-lc-sys compiles its ARM64 Windows code with clang-cl, which this image ships with LLVM.
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            platform: windows
+            arch: aarch64
+            exe: .exe
+          # A program needs a glibc at least as new as the symbol versions it links against, so Linux builds pin Ubuntu 24.04 instead of the newer ubuntu-latest to run on more distributions.
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            platform: linux
+            arch: aarch64
+          - os: macos-26-intel
+            target: x86_64-apple-darwin
+            platform: macos
+            arch: x86_64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            platform: macos
+            arch: aarch64
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      # GTK 3 is linked at build time for the tray menu. AppIndicator, X11, Wayland and EGL are loaded at run time, so their development files are not needed.
+      - name: GTK 3 development files
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev pkg-config
+
+      # No build cache: a run for a tag restores only caches saved for that tag or for the default branch, so the caches of earlier tags would never be used.
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked -p kybos-app --target ${{ matrix.target }}
+
+      # Apple Silicon runs only signed code; a fresh ad hoc signature stays valid even if stripping symbols broke the one the linker made.
+      - name: Sign ad hoc
+        if: matrix.platform == 'macos'
+        run: codesign --force --sign - "target/${{ matrix.target }}/release/kybos"
+
+      - name: Collect the program
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir dist
+          cp "target/${{ matrix.target }}/release/kybos${{ matrix.exe }}" "dist/kybos-$version-${{ matrix.platform }}-${{ matrix.arch }}${{ matrix.exe }}"
+          ls -l dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: kybos-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download the builds
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: kybos-*
+          merge-multiple: true
+
+      - name: Checksums and release notes
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          (cd dist && sha256sum kybos-* > SHA256SUMS)
+          # The newest glibc symbol version the Linux builds require is the oldest glibc they run on; readelf reads ELF files of any architecture.
+          glibc=$(readelf -W -V dist/kybos-*-linux-* | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n 1 || true)
+          if [ -z "$glibc" ]; then
+            echo "::error::Cannot read the glibc version the Linux builds need"
+            exit 1
+          fi
+          # A link labelled `$1` to the file `$2` of the release.
+          link() {
+            echo "[$1]($base/$2)"
+          }
+          # A row of the table labelled `$1`: the program built for the system `$2` and the architecture `$3`.
+          row() {
+            local file="kybos-$version-$2-$3"
+            if [ "$2" = windows ]; then
+              file="$file.exe"
+            fi
+            echo "| $1 | $(link "$file" "$file") |"
+          }
+          {
+            echo "Kybos $version, the Blender launcher. Each download is a single executable with nothing to install."
+            echo
+            echo "| System | Download |"
+            echo "| --- | --- |"
+            row "Windows x86-64" windows x86_64
+            row "Windows ARM64" windows aarch64
+            row "macOS Apple Silicon" macos aarch64
+            row "macOS Intel" macos x86_64
+            row "Linux x86-64" linux x86_64
+            row "Linux ARM64" linux aarch64
+            echo
+            echo "SHA-256 checksums: $(link SHA256SUMS SHA256SUMS)."
+            echo
+            echo "- Windows may warn that the publisher is unknown: choose **More info**, then **Run anyway**."
+            echo "- On macOS and Linux, make the downloaded file executable: \`chmod +x kybos-*\`."
+            echo "- macOS refuses to open unsigned programs downloaded from the internet until the quarantine flag is removed: \`xattr -d com.apple.quarantine kybos-*\`."
+            echo "- The Linux builds need glibc $glibc or newer and GTK 3. The tray icon needs \`libayatana-appindicator3\` or \`libappindicator3\`: without it Kybos runs without the tray icon, and closing the window quits it. File dialogs use \`xdg-desktop-portal\`, or \`zenity\` when no portal is running."
+          } > notes.md
+          cat notes.md
+          # Every file of the release has its link in the notes, and every link its file.
+          diff <(grep -o "$base/[^)]*" notes.md | sed "s|^$base/||" | sort) <(ls dist | sort)
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Kybos $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --verify-tag
