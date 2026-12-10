@@ -1,10 +1,17 @@
 # Kybos
 
-[English](README.md) | Русский
+[![English](https://img.shields.io/badge/README-English-blue)](README.md)
+![Version](https://img.shields.io/badge/version-0.1.0-blue)
+![License](https://img.shields.io/badge/license-AGPL--3.0-green)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+![Built with Rust and egui](https://img.shields.io/badge/built%20with-Rust%20%2B%20egui-orange)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ars_mond)
 
 Kybos — лаунчер и менеджер версий [Blender](https://www.blender.org/), который живёт в системном трее. Он устанавливает официальные релизы с download.blender.org, держит рядом сколько угодно сборок на любых дисках, запускает каждую с её собственными параметрами и обновляет серии, которыми вы пользуетесь, до свежих патч-релизов.
 
 Kybos работает в Windows, macOS и Linux на x86-64 и ARM64. Это независимый проект, не связанный с Blender Foundation.
+
+![Библиотека: установленные сборки Blender с кнопками запуска, избранного и папки](docs/screenshots/ru/library.png)
 
 ## Возможности
 
@@ -21,25 +28,32 @@ Kybos работает в Windows, macOS и Linux на x86-64 и ARM64. Это �
 
 Kybos работает в одном экземпляре: повторный запуск выводит открытое окно на передний план. Права администратора не нужны: всё, что Kybos регистрирует в системе, относится только к текущему пользователю.
 
+## Скриншоты
+
+| Каталог | Дополнения | Настройки |
+| --- | --- | --- |
+| ![Каталог официальных релизов: серии и релизы выбранной серии](docs/screenshots/ru/catalog.png) | ![Дополнения сборки: счётчики, фильтры и список](docs/screenshots/ru/addons.png) | ![Настройки: папка библиотеки, язык и тема](docs/screenshots/ru/settings.png) |
+
 ## Скачать
 
-Kybos можно скачать на странице [Releases](https://github.com/Ars-Mond/Kybos/releases/latest). Каждый файл — один исполняемый файл, устанавливать ничего не нужно:
+Kybos можно скачать на странице [Releases](https://github.com/Ars-Mond/Kybos/releases/latest). Для каждой системы есть установщик и переносной исполняемый файл, которому ничего не нужно устанавливать:
 
-| Система | Файл |
-| --- | --- |
-| Windows x86-64 | `kybos-<версия>-windows-x86_64.exe` |
-| Windows ARM64 | `kybos-<версия>-windows-aarch64.exe` |
-| macOS Apple Silicon | `kybos-<версия>-macos-aarch64` |
-| macOS Intel | `kybos-<версия>-macos-x86_64` |
-| Linux x86-64 | `kybos-<версия>-linux-x86_64` |
-| Linux ARM64 | `kybos-<версия>-linux-aarch64` |
+| Система | Установщик | Переносной файл |
+| --- | --- | --- |
+| Windows x86-64 | `kybos-<версия>-windows-x86_64-setup.exe` | `kybos-<версия>-windows-x86_64.exe` |
+| Windows ARM64 | `kybos-<версия>-windows-aarch64-setup.exe` | `kybos-<версия>-windows-aarch64.exe` |
+| macOS Apple Silicon | `kybos-<версия>-macos-universal.dmg` | `kybos-<версия>-macos-aarch64` |
+| macOS Intel | `kybos-<версия>-macos-universal.dmg` | `kybos-<версия>-macos-x86_64` |
+| Linux x86-64 | `kybos-<версия>-linux-x86_64.deb` | `kybos-<версия>-linux-x86_64` |
+| Linux ARM64 | `kybos-<версия>-linux-aarch64.deb` | `kybos-<версия>-linux-aarch64` |
 
 Файл `SHA256SUMS` в том же релизе содержит контрольные суммы файлов.
 
-- **Windows** может предупредить, что издатель неизвестен: нажмите **Подробнее**, затем **Выполнить в любом случае**.
-- **macOS и Linux:** сделайте скачанный файл исполняемым командой `chmod +x kybos-*`.
-- **macOS** не открывает неподписанные программы, скачанные из интернета, пока с файла не снят признак карантина: `xattr -d com.apple.quarantine kybos-*`.
-- **Linux:** сборкам нужны GTK 3 и glibc версии не ниже указанной в примечаниях к релизу. Для значка в трее нужна библиотека `libayatana-appindicator3` или `libappindicator3`; без неё Kybos работает без значка, а закрытие окна завершает программу. Диалоги выбора файлов используют `xdg-desktop-portal`, а если портал не запущен — `zenity`.
+- **Установщик для Windows** ставит Kybos для текущего пользователя без прав администратора или для всех пользователей, создаёт ярлык в меню «Пуск» и программу удаления. Она убирает автозапуск и ассоциацию `.blend` установленной копии, а настройки и сборки Blender оставляет. Windows может предупредить, что издатель неизвестен: нажмите **Подробнее**, затем **Выполнить в любом случае**.
+- **Образ диска для macOS** содержит одно приложение для Mac на Apple Silicon и Intel: перетащите Kybos в «Программы». Kybos не нотаризован, поэтому macOS не откроет его, пока не снят признак карантина: `xattr -dr com.apple.quarantine /Applications/Kybos.app`.
+- **Пакет Debian** подходит для Ubuntu 22.04, Debian 12 и новее. Он добавляет Kybos в меню приложений и ставит нужные ему библиотеки: `sudo apt install ./kybos-<версия>-linux-x86_64.deb`.
+- **Переносные файлы:** в macOS и Linux сделайте скачанный файл исполняемым командой `chmod +x kybos-*`; в macOS также снимите признак карантина: `xattr -d com.apple.quarantine kybos-*`.
+- **Linux:** программам нужны GTK 3 и glibc версии не ниже указанной в примечаниях к релизу. Для значка в трее нужна библиотека `libayatana-appindicator3` или `libappindicator3`; без неё Kybos работает без значка, а закрытие окна завершает программу. Диалоги выбора файлов используют `xdg-desktop-portal`, а если портал не запущен — `zenity`.
 
 ## Начало работы
 
@@ -87,6 +101,12 @@ cargo build --release -p kybos-app
 
 TLS-библиотека компилирует код на C, поэтому нужен компилятор C: в Windows — Visual Studio C++ Build Tools (на ARM64 — вместе с их компонентом Clang), в macOS — Xcode Command Line Tools, в Linux — GCC или Clang. В Linux для меню в трее также нужны файлы разработки GTK 3, например `sudo apt install libgtk-3-dev pkg-config` в Debian и Ubuntu.
 
+Workflow релиза собирает установщики из файлов в `packaging/`, и те же команды работают локально. Сначала `cargo run -p kybos-pack -- icons <папка>` записывает в `<папка>` нужные им иконки. Затем:
+
+- **Windows**, с [Inno Setup](https://jrsoftware.org/isinfo.php) 6: `iscc /DAppVersion=0.1.0 /DArch=x64 /DSourceExe=target\release\kybos.exe /DIconFile=<папка>\kybos.ico packaging\windows\kybos.iss`
+- **Debian и Ubuntu**, с `dpkg-dev`: `packaging/linux/build-deb.sh target/release/kybos 0.1.0 <папка> kybos.deb`
+- **macOS**, из сборок для x86-64 и ARM64: `packaging/macos/build-dmg.sh <kybos для x86-64> <kybos для arm64> 0.1.0 <папка> Kybos.dmg`
+
 Крейты лежат в `creates/`:
 
 | Крейт | Назначение |
@@ -97,11 +117,14 @@ TLS-библиотека компилирует код на C, поэтому н
 | `kybos-platform` | Интеграция с системой: автозапуск, ассоциация `.blend` и единственный экземпляр |
 | `kybos-backup` | Архивы профилей |
 | `kybos-addons` | Анализ дополнений: установленные дополнения и расширения сборки и включённые по `userpref.blend` |
-| `kybos-ui` | Дизайн-система DATUM для egui: токены, шрифты, иконки и виджеты |
+| `kybos-ui` | Дизайн-система DATUM для egui: токены, шрифты, иконки, знак Kybos и виджеты |
+| `kybos-pack` | Упаковка релизов: записывает иконки установщиков (ICO, ICNS, PNG и SVG) из знака Kybos |
 
 ## Релизы
 
-Тег `vX.Y.Z` на коммите из `master` запускает [workflow релиза](.github/workflows/release.yml). Он проверяет, что тег совпадает с `version` в корневом `Cargo.toml`, собирает Kybos для Windows, macOS и Linux на x86-64 и ARM64 и публикует релиз на GitHub с шестью исполняемыми файлами, их контрольными суммами и примечаниями. Отправляйте `master` раньше тега:
+Тег `vX.Y.Z` на коммите из `master` запускает [workflow релиза](.github/workflows/release.yml). Он проверяет, что тег совпадает с `version` в корневом `Cargo.toml`, собирает Kybos для Windows, macOS и Linux на x86-64 и ARM64, упаковывает установщики для Windows, образ диска для macOS и пакеты Debian и публикует релиз на GitHub с ними, переносными исполняемыми файлами, их контрольными суммами и примечаниями. Если запустить workflow вручную на вкладке Actions, он соберёт те же файлы, но не опубликует их: они останутся в артефактах запуска.
+
+Вместе с `version` в `Cargo.toml` обновляйте бейдж версии в начале обоих README; workflow предупреждает, если бейдж показывает другую версию. Отправляйте `master` раньше тега:
 
 ```sh
 git push origin master
