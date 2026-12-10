@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Kybos
+GenericName=Blender Launcher
+GenericName[ru]=Лаунчер Blender
+Comment=Install, update and launch Blender builds
+Comment[ru]=Установка, обновление и запуск сборок Blender
+Exec=kybos %F
+Icon=kybos
+Terminal=false
+Categories=Graphics;3DGraphics;
+Keywords=Blender;launcher;3D;
+Keywords[ru]=Blender;лаунчер;3D;
+StartupWMClass=kybos
