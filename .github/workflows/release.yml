@@ -126,14 +126,39 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  notices:
+    name: Third-party notices
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # The licences of every crate that Cargo compiles for the targets of the build matrix, taken from the crate sources, and of the fonts.
+      - name: Write the notices
+        run: |
+          mkdir dist
+          python3 .github/scripts/notices.py --package kybos-app --fonts creates/kybos-ui/assets/fonts/LICENSES.md --output dist/THIRD-PARTY-NOTICES.md \
+            x86_64-pc-windows-msvc aarch64-pc-windows-msvc x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: kybos-notices
+          path: dist/*
+          if-no-files-found: error
+
   release:
     name: Publish the release
-    needs: build
+    needs: [build, notices]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Download the builds
+      - name: Download the builds and the notices
         uses: actions/download-artifact@v8
         with:
           path: dist
@@ -178,13 +203,15 @@ jobs:
             echo
             echo "SHA-256 checksums: $(link SHA256SUMS SHA256SUMS)."
             echo
+            echo "Kybos contains fonts and Rust crates by other authors; their copyright notices and licences are in $(link THIRD-PARTY-NOTICES.md THIRD-PARTY-NOTICES.md)."
+            echo
             echo "- Windows may warn that the publisher is unknown: choose **More info**, then **Run anyway**."
             echo "- On macOS and Linux, make the downloaded file executable: \`chmod +x kybos-*\`."
             echo "- macOS refuses to open unsigned programs downloaded from the internet until the quarantine flag is removed: \`xattr -d com.apple.quarantine kybos-*\`."
             echo "- The Linux builds need glibc $glibc or newer and GTK 3. The tray icon needs \`libayatana-appindicator3\` or \`libappindicator3\`: without it Kybos runs without the tray icon, and closing the window quits it. File dialogs use \`xdg-desktop-portal\`, or \`zenity\` when no portal is running."
           } > notes.md
           cat notes.md
-          # Every file of the release has its link in the notes, and every link its file.
+          # Every file of the release, the notices included, has its link in the notes, and every link its file.
           diff <(grep -o "$base/[^)]*" notes.md | sed "s|^$base/||" | sort) <(ls dist | sort)
 
       - name: Publish
