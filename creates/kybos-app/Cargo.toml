@@ -1,0 +1,13 @@
+[package]
+name = "kybos-app"
+description = "Kybos: a tray-resident launcher and version manager for Blender."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kybos"
+path = "src/main.rs"
+
+[dependencies]
