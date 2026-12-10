@@ -190,7 +190,8 @@ def main():
         sys.exit("No licence file and no MIT licence in these packages; add their texts to the notices script:\n  " + "\n  ".join(missing))
 
     all_targets = set(args.targets)
-    ref = lambda number: f"[{number}](#text-{number})"
+    # Plain numbers rather than Markdown links, as the file is mostly read as text: in an editor and in the About section of the programs.
+    ref = str
     out = [
         "# Third-party notices",
         "",
