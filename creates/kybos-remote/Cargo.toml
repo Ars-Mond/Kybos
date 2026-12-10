@@ -1,0 +1,15 @@
+[package]
+name = "kybos-remote"
+description = "Release index client, downloader and installer for official Blender builds."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kybos-core.workspace = true
+log.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+zip.workspace = true
