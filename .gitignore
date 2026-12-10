@@ -5,3 +5,7 @@
 .idea/
 .vscode/
 .DS_Store
+
+# Git worktrees of parallel sessions
+/worktrees/
+/.claude/worktrees/
