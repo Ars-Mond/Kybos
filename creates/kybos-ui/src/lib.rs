@@ -5,6 +5,7 @@
 //! - [`tokens`]: colours for the light and dark themes, spacing, radii and sizes;
 //! - [`fonts`]: the four typefaces (Sofia Sans Extra Condensed, Sofia Sans, Martian Mono, Pixelify Sans) and the type scale as [`Type`];
 //! - [`icons`]: the 68 system icons drawn as vectors in any colour;
+//! - [`mark`]: the Kybos mark as egui shapes, RGBA pixels and an SVG document;
 //! - [`theme`]: egui styles for both themes;
 //! - [`widgets`]: buttons, badges, label strips, switches, navigation items, progress bars, toasts and other components.
 //!
@@ -12,6 +13,7 @@
 
 pub mod fonts;
 pub mod icons;
+pub mod mark;
 pub mod theme;
 pub mod tokens;
 pub mod widgets;

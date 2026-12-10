@@ -998,7 +998,7 @@ impl KybosApp {
         let t = self.t;
         ui.horizontal_centered(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
-            crate::icon::paint(ui.painter(), rect);
+            kybos_ui::mark::paint(ui.painter(), rect);
             ui.add_space(space::S3);
             ui.label(Type::DisplayS.rich("Kybos").color(p.ink));
             ui.add_space(space::S3);
