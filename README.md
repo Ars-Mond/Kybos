@@ -15,6 +15,7 @@ Kybos runs on Windows, macOS and Linux, on x86-64 and ARM64. It is an independen
 - **Running instances.** Every Blender process of a library build, including ones started outside Kybos, with its process ID, uptime and memory use. A process can be stopped from there.
 - **Patch updates.** Every 24 hours by default (anywhere from 1 hour to 1 week), Kybos looks for newer patch releases of the series you have installed: 4.2.3 is offered 4.2.5, never 4.3 or 5.0. Updates of LTS series can install themselves; the new build takes over the favourite mark and the launch options of the one it replaces, which can then be deleted. Kybos recognises LTS series on its own, and you can mark more in the settings.
 - **`.blend` files.** Choose the build that opens `.blend` files. On Windows and Linux the files open through Kybos, so the build's launch options apply; on macOS the build's `Blender.app` is registered directly.
+- **Add-ons.** One list of the add-ons and extensions installed for a build, marked enabled, disabled or missing (enabled in the preferences, but the files are gone), with versions and authors. Filter by state and type, search, and sort by name, author or state. Copy an add-on's name, its name with the version or its full path, or export the shown list to a text file, one add-on per line. Kybos reads `userpref.blend`, `bl_info` and extension manifests the way Blender does, without starting Blender.
 - **Profiles.** Move preferences and keymap, the startup file, bookmarks, add-ons, extensions, themes, presets, startup scripts, studio lights and Kybos's own settings between builds, machines and systems as one zip archive with a JSON manifest. Import verifies the checksum of every file and can back up the files it replaces.
 - **Interface** in English and Russian, with light and dark themes; both follow the system by default.
 
@@ -95,6 +96,7 @@ The crates live in `creates/`:
 | `kybos-remote` | Release index of download.blender.org, downloads, checksum verification and unpacking |
 | `kybos-platform` | System integration: autostart, `.blend` association and the single instance |
 | `kybos-backup` | Profile archives |
+| `kybos-addons` | Add-on analysis: the installed add-ons and extensions of a build and the enabled ones from `userpref.blend` |
 | `kybos-ui` | The DATUM design system for egui: tokens, fonts, icons and widgets |
 
 ## Releases
