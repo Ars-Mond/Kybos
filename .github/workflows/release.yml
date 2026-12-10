@@ -57,7 +57,7 @@ jobs:
             platform: windows
             arch: aarch64
             exe: .exe
-          # A program needs a glibc at least as new as the symbol versions it links against, so Linux builds pin Ubuntu 24.04 instead of the newer ubuntu-latest to run on more distributions.
+          # Linux builds run on these runners but compile in an Ubuntu 22.04 container, see "Build in Ubuntu 22.04".
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             platform: linux
@@ -80,22 +80,31 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Linux builds install their toolchain inside the container.
       - name: Setup Rust toolchain
+        if: matrix.platform != 'linux'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
 
-      # GTK 3 is linked at build time for the tray menu. AppIndicator, X11, Wayland and EGL are loaded at run time, so their development files are not needed.
-      - name: GTK 3 development files
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-dev pkg-config
-
       # No build cache: a run for a tag restores only caches saved for that tag or for the default branch, so the caches of earlier tags would never be used.
       - name: Build
+        if: matrix.platform != 'linux'
         shell: bash
         run: cargo build --release --locked -p kybos-app --target ${{ matrix.target }}
+
+      # A program needs a glibc at least as new as the symbol versions it links against, so Linux builds compile in Ubuntu 22.04, whose glibc 2.35 is old enough for Ubuntu 22.04, Debian 12 and newer distributions. Only the build runs in the container; the actions before and after it run on the host.
+      # The container gets rustup with the stable toolchain, a C compiler for aws-lc-sys, and GTK 3, which is linked at build time for the tray menu. AppIndicator, X11, Wayland and EGL are loaded at run time, so their development files are not needed.
+      - name: Build in Ubuntu 22.04
+        if: matrix.platform == 'linux'
+        run: |
+          docker run --rm --env DEBIAN_FRONTEND=noninteractive --volume "$PWD:/work" --workdir /work ubuntu:22.04 bash -euo pipefail -c '
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev libgtk-3-dev pkg-config
+            curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            . "$HOME/.cargo/env"
+            cargo build --release --locked -p kybos-app --target ${{ matrix.target }}
+          '
 
       # Apple Silicon runs only signed code; a fresh ad hoc signature stays valid even if stripping symbols broke the one the linker made.
       - name: Sign ad hoc
