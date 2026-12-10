@@ -1,7 +1,7 @@
 # Kybos
 
 [![Русский](https://img.shields.io/badge/README-Русский-blue)](README.ru.md)
-![Version](https://img.shields.io/badge/version-0.1.0-blue)
+![Version](https://img.shields.io/badge/version-0.2.0-blue)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 ![Built with Rust and egui](https://img.shields.io/badge/built%20with-Rust%20%2B%20egui-orange)
@@ -103,9 +103,9 @@ The TLS library compiles C code, so a C compiler is needed: the Visual Studio C+
 
 The release workflow builds the installers from the files in `packaging/`, and the same commands work locally. `cargo run -p kybos-pack -- icons <dir>` first writes the icons they need into `<dir>`. Then:
 
-- **Windows**, with [Inno Setup](https://jrsoftware.org/isinfo.php) 6: `iscc /DAppVersion=0.1.0 /DArch=x64 /DSourceExe=target\release\kybos.exe /DIconFile=<dir>\kybos.ico packaging\windows\kybos.iss`
-- **Debian and Ubuntu**, with `dpkg-dev`: `packaging/linux/build-deb.sh target/release/kybos 0.1.0 <dir> kybos.deb`
-- **macOS**, from an x86-64 and an ARM64 build: `packaging/macos/build-dmg.sh <x86-64 kybos> <arm64 kybos> 0.1.0 <dir> Kybos.dmg`
+- **Windows**, with [Inno Setup](https://jrsoftware.org/isinfo.php) 6: `iscc /DAppVersion=0.2.0 /DArch=x64 /DSourceExe=target\release\kybos.exe /DIconFile=<dir>\kybos.ico packaging\windows\kybos.iss`
+- **Debian and Ubuntu**, with `dpkg-dev`: `packaging/linux/build-deb.sh target/release/kybos 0.2.0 <dir> kybos.deb`
+- **macOS**, from an x86-64 and an ARM64 build: `packaging/macos/build-dmg.sh <x86-64 kybos> <arm64 kybos> 0.2.0 <dir> Kybos.dmg`
 
 The crates live in `creates/`:
 
@@ -128,8 +128,8 @@ Update the version badge at the top of both READMEs together with `version` in `
 
 ```sh
 git push origin master
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 ## License
