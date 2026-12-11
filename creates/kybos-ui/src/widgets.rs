@@ -621,10 +621,13 @@ pub fn raised_frame(p: &Palette) -> Frame {
 // Toggles
 // ---------------------------------------------------------------------------
 
+/// Size of a [`switch`].
+const SWITCH_SIZE: Vec2 = vec2(40.0, 22.0);
+
 /// A switch for an immediate on/off setting.
 pub fn switch(ui: &mut Ui, on: &mut bool) -> Response {
     let p = Palette::of(ui);
-    let (rect, mut response) = ui.allocate_exact_size(vec2(40.0, 22.0), Sense::click());
+    let (rect, mut response) = ui.allocate_exact_size(SWITCH_SIZE, Sense::click());
     response = response.on_hover_cursor(CursorIcon::PointingHand);
     if response.clicked() {
         *on = !*on;
@@ -673,7 +676,10 @@ pub fn switch(ui: &mut Ui, on: &mut bool) -> Response {
 pub fn switch_row(ui: &mut Ui, on: &mut bool, label: &str, help: Option<&str>) -> Response {
     let p = Palette::of(ui);
     ui.horizontal(|ui| {
+        // The text wraps before the switch instead of running under it.
+        let text_width = (ui.available_width() - SWITCH_SIZE.x - space::S4).max(0.0);
         ui.vertical(|ui| {
+            ui.set_max_width(text_width);
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(Type::Control.rich(label).color(p.ink));
             if let Some(help) = help {
@@ -1215,6 +1221,18 @@ pub struct Toasts {
 }
 
 impl Toasts {
+    /// Number of toasts waiting or on screen.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Whether no toast is waiting or on screen.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
     /// Adds a toast. Errors stay longer than other messages.
     pub fn push(&mut self, ctx: &egui::Context, tone: Tone, text: impl Into<String>) {
         let seconds = if tone == Tone::Danger { 10.0 } else { 5.0 };

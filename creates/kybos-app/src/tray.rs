@@ -13,6 +13,8 @@ use crate::services::{Event, Waker};
 
 const SHOW_ID: &str = "show";
 const CHECK_ID: &str = "check";
+const CHECK_APP_ID: &str = "check-app";
+const DOWNLOAD_APP_ID: &str = "download-app";
 const QUIT_ID: &str = "quit";
 const FAVORITE_PREFIX: &str = "fav:";
 const LAUNCH_PREFIX: &str = "launch:";
@@ -24,8 +26,12 @@ pub(crate) enum TrayCommand {
     Show,
     /// Start a build.
     Launch(BuildId),
-    /// Check for updates now.
+    /// Check for patch releases of the installed Blender series now.
     CheckUpdates,
+    /// Check for a newer Kybos now.
+    CheckAppRelease,
+    /// Open the page of the newer Kybos release.
+    OpenAppRelease,
     /// Quit Kybos.
     Quit,
 }
@@ -47,6 +53,9 @@ pub(crate) struct TrayModel {
     pub installed: Vec<TrayBuild>,
     pub running: String,
     pub check: String,
+    pub check_app: String,
+    /// Entry that opens the newer Kybos release, shown once one is found.
+    pub download_app: Option<String>,
     pub quit: String,
     pub tooltip: String,
 }
@@ -56,6 +65,8 @@ pub(crate) fn command_for(id: &str) -> Option<TrayCommand> {
     match id {
         SHOW_ID => Some(TrayCommand::Show),
         CHECK_ID => Some(TrayCommand::CheckUpdates),
+        CHECK_APP_ID => Some(TrayCommand::CheckAppRelease),
+        DOWNLOAD_APP_ID => Some(TrayCommand::OpenAppRelease),
         QUIT_ID => Some(TrayCommand::Quit),
         _ => id
             .strip_prefix(FAVORITE_PREFIX)
@@ -146,6 +157,20 @@ fn fill(menu: &tray_icon::menu::Menu, model: &TrayModel) -> tray_icon::menu::Res
         true,
         None,
     ))?;
+    menu.append(&MenuItem::with_id(
+        CHECK_APP_ID,
+        menu_text(&model.check_app),
+        true,
+        None,
+    ))?;
+    if let Some(download) = &model.download_app {
+        menu.append(&MenuItem::with_id(
+            DOWNLOAD_APP_ID,
+            menu_text(download),
+            true,
+            None,
+        ))?;
+    }
     menu.append(&PredefinedMenuItem::separator())?;
     menu.append(&MenuItem::with_id(
         QUIT_ID,
@@ -298,6 +323,11 @@ mod tests {
         assert_eq!(command_for("show"), Some(TrayCommand::Show));
         assert_eq!(command_for("quit"), Some(TrayCommand::Quit));
         assert_eq!(command_for("check"), Some(TrayCommand::CheckUpdates));
+        assert_eq!(command_for("check-app"), Some(TrayCommand::CheckAppRelease));
+        assert_eq!(
+            command_for("download-app"),
+            Some(TrayCommand::OpenAppRelease)
+        );
         assert_eq!(
             command_for("fav:4.2.3-windows-x64"),
             Some(TrayCommand::Launch(BuildId("4.2.3-windows-x64".to_owned())))

@@ -25,7 +25,7 @@ use kybos_core::{
 use kybos_platform::association::{self, AssociationStatus, BlendHandler};
 use kybos_platform::autostart;
 use kybos_platform::instance::InstanceMessage;
-use kybos_remote::{CancelToken, InstallRequest};
+use kybos_remote::{AppRelease, CancelToken, InstallRequest};
 use kybos_ui::tokens::{border, size, space};
 use kybos_ui::widgets::{self, Button, ControlSize, IconButton, Variant};
 use kybos_ui::{Icon, Palette, Tone, Type};
@@ -33,7 +33,7 @@ use kybos_ui::{Icon, Palette, Tone, Type};
 use crate::format::fill;
 use crate::i18n::{self, Strings};
 use crate::services::{Event, JobId, JobStage, Outcome, Services, Waker};
-use crate::state::State;
+use crate::state::{AppUpdate, State};
 use crate::tray::{Tray, TrayBuild, TrayCommand, TrayModel};
 
 use self::addons::AddonsView;
@@ -46,6 +46,20 @@ use self::settings::SettingsView;
 
 /// Delay before a failed scheduled update check is retried.
 const RETRY_SECS: u64 = 30 * 60;
+
+/// Version of the running Kybos.
+fn app_version() -> Version {
+    env!("CARGO_PKG_VERSION")
+        .parse()
+        .expect("the package version is a major.minor.patch number")
+}
+
+/// A Kybos version as its release tags spell it, always with the patch number.
+///
+/// The [`Version`] display follows Blender and drops a zero patch below 2.83, which would turn Kybos 0.3.0 into 0.3.
+fn app_version_text(version: Version) -> String {
+    format!("{}.{}.{}", version.major, version.minor, version.patch)
+}
 
 /// Margins around the page column in the central panel.
 const PAGE_MARGIN: Margin = Margin::symmetric(32, 28);
@@ -110,6 +124,8 @@ enum Action {
     AddFolder,
     ScanLibrary,
     CheckUpdates,
+    CheckAppRelease,
+    OpenAppRelease,
     InstallUpdate(UpdateCandidate),
     Install {
         version: Version,
@@ -148,6 +164,8 @@ pub(crate) struct KybosApp {
     actions: Vec<Action>,
     checking_updates: bool,
     retry_at: u64,
+    checking_app_release: bool,
+    app_retry_at: u64,
     association: AssociationStatus,
     quitting: bool,
     catalog: CatalogView,
@@ -170,7 +188,9 @@ impl KybosApp {
     ) -> Self {
         let mut settings: Settings = load_json_or_default(&dirs.settings_file());
         let mut library: Library = load_json_or_default(&dirs.library_file());
-        let state: State = load_json_or_default(&dirs.state_file());
+        let mut state: State = load_json_or_default(&dirs.state_file());
+        let known_update = state.app_update.clone();
+        state.forget_installed_app(app_version());
         let added = library.import_from(&[settings.library_dir(&dirs)]);
         if !added.is_empty() {
             log::info!("found {} new builds in the library folder", added.len());
@@ -202,8 +222,8 @@ impl KybosApp {
             settings,
             library,
             library_dirty: !added.is_empty(),
+            state_dirty: state.app_update != known_update,
             state,
-            state_dirty: false,
             t,
             page: Page::Library,
             events,
@@ -217,6 +237,8 @@ impl KybosApp {
             actions: Vec::new(),
             checking_updates: false,
             retry_at: 0,
+            checking_app_release: false,
+            app_retry_at: 0,
             association,
             quitting: false,
             catalog: CatalogView::default(),
@@ -262,12 +284,15 @@ impl KybosApp {
             }
             Event::Tray(TrayCommand::Launch(id)) => self.launch(&id),
             Event::Tray(TrayCommand::CheckUpdates) => self.start_update_check(true),
+            Event::Tray(TrayCommand::CheckAppRelease) => self.start_app_release_check(true),
+            Event::Tray(TrayCommand::OpenAppRelease) => self.open_app_release(),
             Event::Tray(TrayCommand::Quit) => self.quit(),
             Event::Processes(list) => self.running = list,
             Event::Tick => {}
             Event::Series(result) => self.catalog.on_series(result),
             Event::Releases(series, result) => self.catalog.on_releases(series, result),
             Event::Updates { result, manual } => self.on_updates(result, manual),
+            Event::AppRelease { result, manual } => self.on_app_release(result, manual),
             Event::Progress {
                 job,
                 stage,
@@ -376,16 +401,97 @@ impl KybosApp {
     }
 
     fn schedule_updates(&mut self) {
-        if !self.settings.updates.enabled || self.checking_updates {
+        if !self.settings.updates.enabled {
             return;
         }
         let now = now_unix();
-        if now >= self.retry_at
-            && self
-                .state
-                .check_due(now, self.settings.updates.interval_secs())
-        {
+        let interval = self.settings.updates.interval_secs();
+        if !self.checking_updates && now >= self.retry_at && self.state.check_due(now, interval) {
             self.start_update_check(false);
+        }
+        if !self.checking_app_release
+            && now >= self.app_retry_at
+            && self.state.app_check_due(now, interval)
+        {
+            self.start_app_release_check(false);
+        }
+    }
+
+    fn start_app_release_check(&mut self, manual: bool) {
+        if self.checking_app_release {
+            return;
+        }
+        self.checking_app_release = true;
+        self.services.check_app_release(manual);
+    }
+
+    /// Records the newest published Kybos release. A newer release is announced when it is new to Kybos or the user asked; a manual check also reports that Kybos is up to date or that the check failed.
+    fn on_app_release(&mut self, result: Result<AppRelease, String>, manual: bool) {
+        self.checking_app_release = false;
+        let now = now_unix();
+        let t = self.t;
+        match result {
+            Ok(release) => {
+                self.state.last_app_check = Some(now);
+                self.state.last_app_error = None;
+                self.state_dirty = true;
+                let running = app_version();
+                if release.version > running {
+                    log::info!(
+                        "Kybos {} is available at {}",
+                        app_version_text(release.version),
+                        release.url
+                    );
+                    let announce = manual
+                        || self
+                            .state
+                            .app_update
+                            .as_ref()
+                            .is_none_or(|known| known.version != release.version);
+                    if announce {
+                        let version = app_version_text(release.version);
+                        self.toast(
+                            Tone::Info,
+                            fill(t.toast_app_update, &[("version", &version)]),
+                        );
+                    }
+                    self.state.app_update = Some(AppUpdate {
+                        version: release.version,
+                        url: release.url,
+                    });
+                } else {
+                    self.state.app_update = None;
+                    if manual {
+                        let version = app_version_text(running);
+                        self.toast(
+                            Tone::Success,
+                            fill(t.toast_app_up_to_date, &[("version", &version)]),
+                        );
+                    }
+                }
+            }
+            Err(err) => {
+                log::warn!("Kybos release check failed: {err}");
+                self.app_retry_at = now + RETRY_SECS;
+                self.state.last_app_error = Some(err.clone());
+                self.state_dirty = true;
+                if manual {
+                    self.toast(
+                        Tone::Danger,
+                        fill(t.toast_app_check_failed, &[("error", &err)]),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Opens the page of the newer Kybos release in the browser, if one was found.
+    fn open_app_release(&mut self) {
+        let Some(update) = &self.state.app_update else {
+            return;
+        };
+        if let Err(err) = kybos_platform::shell::open_url(&update.url) {
+            self.toast(Tone::Danger, err.to_string());
         }
     }
 
@@ -732,6 +838,8 @@ impl KybosApp {
                 }
             }
             Action::CheckUpdates => self.start_update_check(true),
+            Action::CheckAppRelease => self.start_app_release_check(true),
+            Action::OpenAppRelease => self.open_app_release(),
             Action::InstallUpdate(candidate) => self.install_update(&candidate, false),
             Action::Install {
                 version,
@@ -929,6 +1037,7 @@ impl KybosApp {
             || (!old.updates.enabled && self.settings.updates.enabled)
         {
             self.retry_at = 0;
+            self.app_retry_at = 0;
         }
     }
 
@@ -969,6 +1078,13 @@ impl KybosApp {
                 &[("count", &self.running.len().to_string())],
             ),
             check: t.tray_check.to_owned(),
+            check_app: t.tray_check_app.to_owned(),
+            download_app: self.state.app_update.as_ref().map(|update| {
+                fill(
+                    t.tray_download_app,
+                    &[("version", &app_version_text(update.version))],
+                )
+            }),
             quit: t.tray_quit.to_owned(),
             tooltip: if updates > 0 {
                 fill(t.tray_tooltip_updates, &[("count", &updates.to_string())])
@@ -1023,6 +1139,20 @@ impl KybosApp {
                         .clicked()
                     {
                         self.actions.push(Action::Navigate(Page::Library));
+                    }
+                }
+                if let Some(update) = &self.state.app_update {
+                    let text = fill(
+                        t.badge_app_update,
+                        &[("version", &app_version_text(update.version))],
+                    );
+                    if widgets::badge(ui, &text, Tone::Signal)
+                        .interact(Sense::click())
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(t.action_open_app_release)
+                        .clicked()
+                    {
+                        self.actions.push(Action::OpenAppRelease);
                     }
                 }
                 let running = self.running.len();
@@ -1290,6 +1420,8 @@ impl KybosApp {
             actions: Vec::new(),
             checking_updates: false,
             retry_at: 0,
+            checking_app_release: false,
+            app_retry_at: 0,
             association: AssociationStatus::Unknown,
             quitting: false,
             catalog: CatalogView::default(),
@@ -1411,5 +1543,86 @@ mod testing {
             }
         }
         pairs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(version: Version) -> AppRelease {
+        AppRelease {
+            version,
+            url: format!("https://github.com/Ars-Mond/Kybos/releases/tag/v{version}"),
+        }
+    }
+
+    #[test]
+    fn running_version_is_the_package_version() {
+        assert_eq!(app_version_text(app_version()), env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn kybos_versions_keep_their_patch_number() {
+        assert_eq!(app_version_text(Version::new(0, 3, 0)), "0.3.0");
+        assert_eq!(app_version_text(Version::new(1, 0, 2)), "1.0.2");
+    }
+
+    #[test]
+    fn newer_release_is_kept_and_announced_once() {
+        let ctx = egui::Context::default();
+        let mut app = KybosApp::for_tests(&ctx);
+        let newer = release(Version::new(99, 0, 0));
+        app.on_app_release(Ok(newer.clone()), false);
+        assert_eq!(
+            app.state.app_update,
+            Some(AppUpdate {
+                version: newer.version,
+                url: newer.url.clone(),
+            })
+        );
+        assert!(app.state.last_app_check.is_some());
+        assert_eq!(app.toasts.len(), 1);
+        // A scheduled check that finds the same release again stays quiet; one the user asked for answers.
+        app.on_app_release(Ok(newer.clone()), false);
+        assert_eq!(app.toasts.len(), 1);
+        app.on_app_release(Ok(newer), true);
+        assert_eq!(app.toasts.len(), 2);
+        assert_eq!(
+            app.build_tray_model().download_app.as_deref(),
+            Some("Download Kybos 99.0.0")
+        );
+    }
+
+    #[test]
+    fn running_release_clears_the_found_one() {
+        let ctx = egui::Context::default();
+        let mut app = KybosApp::for_tests(&ctx);
+        app.state.app_update = Some(AppUpdate {
+            version: Version::new(99, 0, 0),
+            url: String::new(),
+        });
+        app.on_app_release(Ok(release(app_version())), false);
+        assert_eq!(app.state.app_update, None);
+        assert!(app.toasts.is_empty(), "a scheduled check stays quiet");
+        assert_eq!(app.build_tray_model().download_app, None);
+        app.on_app_release(Ok(release(app_version())), true);
+        assert_eq!(
+            app.toasts.len(),
+            1,
+            "a manual check reports the latest version"
+        );
+    }
+
+    #[test]
+    fn failed_release_check_is_retried_later() {
+        let ctx = egui::Context::default();
+        let mut app = KybosApp::for_tests(&ctx);
+        app.on_app_release(Err("offline".to_owned()), false);
+        assert!(app.app_retry_at > 0);
+        assert_eq!(app.state.last_app_error.as_deref(), Some("offline"));
+        assert!(app.toasts.is_empty());
+        app.on_app_release(Err("offline".to_owned()), true);
+        assert_eq!(app.toasts.len(), 1);
     }
 }

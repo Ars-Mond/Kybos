@@ -18,7 +18,7 @@ use kybos_core::library::{self, DetectedBuild};
 use kybos_core::updates::{UpdateCandidate, find_patch_updates};
 use kybos_core::{InstalledBuild, ProcessMonitor, Release, RunningInstance, Series, Target};
 use kybos_platform::instance::InstanceMessage;
-use kybos_remote::{CancelToken, InstallRequest, Progress, ReleaseClient, Stage};
+use kybos_remote::{AppRelease, CancelToken, InstallRequest, Progress, ReleaseClient, Stage};
 
 use crate::format::error_chain;
 use crate::tray::TrayCommand;
@@ -68,6 +68,11 @@ pub(crate) enum Event {
     /// Result of an update check; `manual` is set when the user started it.
     Updates {
         result: Result<Vec<UpdateCandidate>, String>,
+        manual: bool,
+    },
+    /// The newest published Kybos release; `manual` is set when the user started the check.
+    AppRelease {
+        result: Result<AppRelease, String>,
         manual: bool,
     },
     /// Progress of a job; `fraction` is `None` while the total is unknown.
@@ -212,6 +217,15 @@ impl Services {
         self.spawn("kybos-updates", move |r| {
             let result = check_updates(&client, &builds, &extra_lts);
             r.send(Event::Updates { result, manual });
+        });
+    }
+
+    /// Looks up the newest published Kybos release.
+    pub(crate) fn check_app_release(&self, manual: bool) {
+        let client = Arc::clone(&self.client);
+        self.spawn("kybos-app-release", move |r| {
+            let result = client.latest_app_release().map_err(|e| error_chain(&e));
+            r.send(Event::AppRelease { result, manual });
         });
     }
 

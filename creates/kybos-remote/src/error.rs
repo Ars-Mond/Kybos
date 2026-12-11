@@ -45,6 +45,14 @@ pub enum RemoteError {
         /// Checksum of the downloaded file.
         actual: String,
     },
+    /// A server answered with a document that does not hold what was asked for.
+    #[error("unexpected answer from {url}: {message}")]
+    Response {
+        /// The requested URL.
+        url: String,
+        /// What is wrong with the answer.
+        message: String,
+    },
     /// The user cancelled the operation.
     #[error("cancelled")]
     Cancelled,

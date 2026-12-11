@@ -19,9 +19,10 @@ Kybos runs on Windows, macOS and Linux, on x86-64 and ARM64. It is an independen
 - **Catalog of official releases.** Browse every series published on download.blender.org and install a build into the shared library folder or into a folder of your choice. Each archive is checked against the SHA-256 list published with the release before it is unpacked. Releases older than 2.80 can be listed too.
 - **Builds anywhere.** The library remembers where each build lives: in the shared folder or in a folder of its own on any drive. Add builds you unpacked yourself, rename them, move them to another folder, or scan the library folder to register its builds again if the list is lost.
 - **Launch options.** Default options for all builds, or a set of its own for any build: factory settings, the console window on Windows, debug output, the graphics backend (OpenGL, Vulkan or Metal), an application template, a Python script to run, extra arguments and environment variables.
-- **Tray.** The tray menu starts favourite and installed builds and shows how many Blender instances are running. Closing the window keeps Kybos in the tray, and Kybos can start in the tray when you sign in.
+- **Tray.** The tray menu starts favourite and installed builds, shows how many Blender instances are running, and checks for Blender and Kybos updates on demand. Closing the window keeps Kybos in the tray, and Kybos can start in the tray when you sign in.
 - **Running instances.** Every Blender process of a library build, including ones started outside Kybos, with its process ID, uptime and memory use. A process can be stopped from there.
 - **Patch updates.** Every 24 hours by default (anywhere from 1 hour to 1 week), Kybos looks for newer patch releases of the series you have installed: 4.2.3 is offered 4.2.5, never 4.3 or 5.0. Updates of LTS series can install themselves; the new build takes over the favourite mark and the launch options of the one it replaces, which can then be deleted. Kybos recognises LTS series on its own, and you can mark more in the settings.
+- **Kybos updates.** On the same schedule, and from the tray menu or the About section of the settings, Kybos asks GitHub for its newest release. A newer version shows up in the window header and the tray menu with a link to its release page.
 - **`.blend` files.** Choose the build that opens `.blend` files. On Windows and Linux the files open through Kybos, so the build's launch options apply; on macOS the build's `Blender.app` is registered directly.
 - **Add-ons.** One list of the add-ons and extensions installed for a build, marked enabled, disabled or missing (enabled in the preferences, but the files are gone), with versions and authors. Filter by state and type, search, and sort by name, author or state. Copy an add-on's name, its name with the version or its full path, or export the shown list to a text file, one add-on per line. Kybos reads `userpref.blend`, `bl_info` and extension manifests the way Blender does, without starting Blender.
 - **Profiles.** Move preferences and keymap, the startup file, bookmarks, add-ons, extensions, themes, presets, startup scripts, studio lights and Kybos's own settings between builds, machines and systems as one zip archive with a JSON manifest. Import verifies the checksum of every file and can back up the files it replaces.
@@ -114,7 +115,7 @@ The crates live in `creates/`:
 | --- | --- |
 | `kybos-app` | The `kybos` executable: window, tray, background jobs and command line |
 | `kybos-core` | Versions, builds, settings, launch options, running processes and the update policy |
-| `kybos-remote` | Release index of download.blender.org, downloads, checksum verification and unpacking |
+| `kybos-remote` | Release index of download.blender.org, downloads, checksum verification, unpacking and the newest Kybos release on GitHub |
 | `kybos-platform` | System integration: autostart, `.blend` association and the single instance |
 | `kybos-backup` | Profile archives |
 | `kybos-addons` | Add-on analysis: the installed add-ons and extensions of a build and the enabled ones from `userpref.blend` |

@@ -420,6 +420,10 @@ impl KybosApp {
         let t = self.t;
         let data = self.dirs.data.clone();
         let log = self.dirs.log_file();
+        let app_update = self.state.app_update.clone();
+        let last_app_check = self.state.last_app_check;
+        let last_app_error = self.state.last_app_error.clone();
+        let checking_app = self.checking_app_release;
         section(ui, t.settings_about, |ui| {
             let p = Palette::of(ui);
             ui.horizontal(|ui| {
@@ -427,6 +431,51 @@ impl KybosApp {
                 ui.label(Type::Data.rich(env!("CARGO_PKG_VERSION")).color(p.ink));
             });
             ui.add_space(space::S2);
+            ui.horizontal(|ui| {
+                let check = Button::new(t.action_check_app_release)
+                    .icon(Icon::Refresh)
+                    .size(ControlSize::Small)
+                    .enabled(!checking_app);
+                if ui.add(check).clicked() {
+                    self.actions.push(Action::CheckAppRelease);
+                }
+                if app_update.is_some() {
+                    let open = Button::primary(t.action_open_app_release)
+                        .icon(Icon::Download)
+                        .size(ControlSize::Small);
+                    if ui.add(open).clicked() {
+                        self.actions.push(Action::OpenAppRelease);
+                    }
+                }
+            });
+            ui.add_space(space::S1);
+            let (status, color) = match (&app_update, last_app_check) {
+                (Some(update), _) => (
+                    fill(
+                        t.about_app_update,
+                        &[("version", &super::app_version_text(update.version))],
+                    ),
+                    p.info_ink,
+                ),
+                (None, Some(time)) => (
+                    format!(
+                        "{} {}",
+                        t.about_app_latest,
+                        fill(t.updates_last_check, &[("time", &format_utc(time))])
+                    ),
+                    p.ink_3,
+                ),
+                (None, None) => (t.updates_never_checked.to_owned(), p.ink_3),
+            };
+            ui.label(Type::Caption.rich(status).color(color));
+            if let Some(err) = &last_app_error {
+                ui.label(
+                    Type::Caption
+                        .rich(fill(t.toast_app_check_failed, &[("error", err)]))
+                        .color(p.danger_ink),
+                );
+            }
+            ui.add_space(space::S3);
             ui.horizontal(|ui| {
                 if ui
                     .add(
@@ -537,5 +586,29 @@ mod tests {
         assert_eq!(format_series(&list), "3.6, 4.1");
         assert_eq!(parse_series(""), Some(Vec::new()));
         assert_eq!(parse_series("4.x"), None);
+    }
+
+    #[test]
+    fn settings_fit_the_page_without_overlaps() {
+        use crate::app::testing::{draw, page_width};
+        use crate::i18n;
+
+        let mut problems = Vec::new();
+        for (language, t) in [("English", &i18n::EN), ("Russian", &i18n::RU)] {
+            for window in [1180.0, 900.0] {
+                let ctx = egui::Context::default();
+                kybos_ui::install(&ctx);
+                let mut app = KybosApp::for_tests(&ctx);
+                app.t = t;
+                let width = page_width(window);
+                let drawn = draw(&ctx, width, |ui| app.settings_page(ui));
+                for (a, b) in drawn.overlaps {
+                    problems.push(format!(
+                        "{language}, {window} wide window: {a:?} overlaps {b:?}"
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 }

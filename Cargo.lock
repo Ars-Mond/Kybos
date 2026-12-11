@@ -1644,6 +1644,7 @@ version = "0.2.0"
 dependencies = [
  "kybos-core",
  "log",
+ "serde_json",
  "sha2",
  "thiserror 2.0.21",
  "ureq",
