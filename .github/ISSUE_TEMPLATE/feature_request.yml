@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        You can write in English or Russian. For an idea you would like to talk over first, open a discussion in the Ideas category.
+        Please write in English. For an idea you would like to talk over first, open a discussion in the Ideas category.
   - type: textarea
     id: problem
     attributes:

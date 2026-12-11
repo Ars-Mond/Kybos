@@ -134,6 +134,10 @@ git tag v0.2.1
 git push origin v0.2.1
 ```
 
+## Участие в разработке
+
+Сообщения об ошибках, вопросы и pull request'ы приветствуются. Куда что писать и как подготовить pull request, объясняет [CONTRIBUTING.ru.md](CONTRIBUTING.ru.md), а где получить помощь — [SUPPORT.ru.md](SUPPORT.ru.md). Issues, обсуждения и pull request'ы ведутся на английском.
+
 ## Лицензия
 
 Kybos — свободная программа: её можно распространять и изменять на условиях GNU Affero General Public License версии 3, опубликованной Free Software Foundation. Программа поставляется без каких-либо гарантий. Полный текст лицензии (на английском) — в файле [LICENSE](LICENSE).

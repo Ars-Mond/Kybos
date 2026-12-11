@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 💬 Discussions
-    url: https://github.com/Ars-Mond/Kybos/discussions
-    about: Ideas, questions and anything that is not a bug report.
+  - name: ❓ Ask a question
+    url: https://github.com/Ars-Mond/Kybos/discussions/categories/q-a
+    about: Questions about installing and using Kybos go to the Q&A discussions.
+  - name: 💡 Share an idea
+    url: https://github.com/Ars-Mond/Kybos/discussions/categories/ideas
+    about: Ideas you would like to talk over before they become a feature request.

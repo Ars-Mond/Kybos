@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Share an idea for Kybos. You can write in English or Russian. Once an idea takes shape, it can become a feature request.
+        Share an idea for Kybos. Please write in English. Once an idea takes shape, it can become a feature request.
   - type: textarea
     id: idea
     attributes:

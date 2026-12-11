@@ -134,6 +134,10 @@ git tag v0.2.1
 git push origin v0.2.1
 ```
 
+## Contributing
+
+Bug reports, questions and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains where to post what and how to prepare a pull request, and [SUPPORT.md](SUPPORT.md) where to get help. Issues, discussions and pull requests are in English.
+
 ## License
 
 Kybos is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3, as published by the Free Software Foundation. It comes with no warranty. The full text is in [LICENSE](LICENSE).
