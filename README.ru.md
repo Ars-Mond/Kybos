@@ -1,10 +1,11 @@
 # Kybos
 
 [![English](https://img.shields.io/badge/README-English-blue)](README.md)
-![Version](https://img.shields.io/badge/version-0.2.0-blue)
-![License](https://img.shields.io/badge/license-AGPL--3.0-green)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
-![Built with Rust and egui](https://img.shields.io/badge/built%20with-Rust%20%2B%20egui-orange)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue)](https://github.com/Ars-Mond/Kybos/releases/tag/v0.2.0)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](https://github.com/Ars-Mond/Kybos/releases/latest)
+[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange)](https://www.rust-lang.org/)
+[![Uses egui](https://img.shields.io/badge/uses-egui-blueviolet)](https://github.com/emilk/egui)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ars_mond)
 
 Kybos — лаунчер и менеджер версий [Blender](https://www.blender.org/), который живёт в системном трее. Он устанавливает официальные релизы с download.blender.org, держит рядом сколько угодно сборок на любых дисках, запускает каждую с её собственными параметрами и обновляет серии, которыми вы пользуетесь, до свежих патч-релизов.
@@ -124,7 +125,7 @@ Workflow релиза собирает установщики из файлов 
 
 Тег `vX.Y.Z` на коммите из `master` запускает [workflow релиза](.github/workflows/release.yml). Он проверяет, что тег совпадает с `version` в корневом `Cargo.toml`, собирает Kybos для Windows, macOS и Linux на x86-64 и ARM64, упаковывает установщики для Windows, образ диска для macOS и пакеты Debian и публикует релиз на GitHub с ними, переносными исполняемыми файлами, их контрольными суммами и примечаниями. Если запустить workflow вручную на вкладке Actions, он соберёт те же файлы, но не опубликует их: они останутся в артефактах запуска.
 
-Вместе с `version` в `Cargo.toml` обновляйте бейдж версии в начале обоих README; workflow предупреждает, если бейдж показывает другую версию. Отправляйте `master` раньше тега:
+Вместе с `version` в `Cargo.toml` обновляйте бейдж версии и его ссылку на тег в начале обоих README; workflow предупреждает, если бейдж показывает другую версию. Отправляйте `master` раньше тега:
 
 ```sh
 git push origin master

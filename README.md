@@ -1,10 +1,11 @@
 # Kybos
 
 [![Русский](https://img.shields.io/badge/README-Русский-blue)](README.ru.md)
-![Version](https://img.shields.io/badge/version-0.2.0-blue)
-![License](https://img.shields.io/badge/license-AGPL--3.0-green)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
-![Built with Rust and egui](https://img.shields.io/badge/built%20with-Rust%20%2B%20egui-orange)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue)](https://github.com/Ars-Mond/Kybos/releases/tag/v0.2.0)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](https://github.com/Ars-Mond/Kybos/releases/latest)
+[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange)](https://www.rust-lang.org/)
+[![Uses egui](https://img.shields.io/badge/uses-egui-blueviolet)](https://github.com/emilk/egui)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ars_mond)
 
 Kybos is a launcher and version manager for [Blender](https://www.blender.org/) that lives in the system tray. It installs official releases from download.blender.org, keeps any number of builds side by side on any drive, starts each of them with its own launch options and keeps the series you use up to date with patch releases.
@@ -124,7 +125,7 @@ The crates live in `creates/`:
 
 A tag `vX.Y.Z` on a commit of `master` starts the [release workflow](.github/workflows/release.yml). It checks that the tag matches `version` in the root `Cargo.toml`, builds Kybos for Windows, macOS and Linux on x86-64 and ARM64, packs the Windows installers, the macOS disk image and the Debian packages, and publishes a GitHub release with them, the portable executables, their checksums and release notes. Running the workflow by hand from the Actions tab builds the same files without publishing them; they stay attached to the run as artifacts.
 
-Update the version badge at the top of both READMEs together with `version` in `Cargo.toml`; the workflow warns when a badge shows another version. Push `master` before the tag:
+Update the version badge and its link to the tag at the top of both READMEs together with `version` in `Cargo.toml`; the workflow warns when a badge shows another version. Push `master` before the tag:
 
 ```sh
 git push origin master
