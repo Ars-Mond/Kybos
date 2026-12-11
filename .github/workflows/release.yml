@@ -53,10 +53,10 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match the workspace version $VERSION in Cargo.toml"
             exit 1
           fi
-          # The version badges of the READMEs are static text; a stale one is worth a warning but not a failed release.
+          # The version badges of the READMEs and their links to the tag are static text; a stale one is worth a warning but not a failed release.
           for readme in README.md README.ru.md; do
-            if ! grep -q "badge/version-$VERSION-blue" "$readme"; then
-              echo "::warning file=$readme::The version badge in $readme does not show $VERSION"
+            if ! grep -qF "badge/version-$VERSION-blue)](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION)" "$readme"; then
+              echo "::warning file=$readme::The version badge in $readme does not show and link $VERSION"
             fi
           done
 
