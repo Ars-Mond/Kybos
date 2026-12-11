@@ -82,15 +82,11 @@ impl KybosApp {
             self.catalog.releases.insert(series, Loadable::Loading);
             self.services.fetch_releases(series);
         }
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| widgets::page_header(ui, t.catalog_title, t.catalog_description));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let refresh =
-                    IconButton::new(Icon::Refresh, t.action_refresh).variant(Variant::Ghost);
-                if ui.add(refresh).clicked() {
-                    self.catalog.reload();
-                }
-            });
+        widgets::page_header_with_actions(ui, t.catalog_title, t.catalog_description, |ui, _| {
+            let refresh = IconButton::new(Icon::Refresh, t.action_refresh).variant(Variant::Ghost);
+            if ui.add(refresh).clicked() {
+                self.catalog.reload();
+            }
         });
         ui.add_space(space::S8);
         let series = match &self.catalog.series {

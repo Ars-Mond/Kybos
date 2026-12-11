@@ -5,9 +5,9 @@
 use std::sync::Arc;
 
 use egui::{
-    Align, Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Galley, Id,
-    InnerResponse, Layout, Margin, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind,
-    TextEdit, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
+    Align, Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, FontSelection, Frame,
+    Galley, Id, InnerResponse, Layout, Margin, Pos2, Rect, Response, RichText, Role, Sense, Stroke,
+    StrokeKind, TextEdit, TextWrapMode, Ui, Vec2, Widget, WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::fonts::{TEXT_SEMIBOLD, Type};
@@ -21,6 +21,20 @@ fn dim(color: Color32, enabled: bool) -> Color32 {
     } else {
         color.gamma_multiply(OPACITY_DISABLED)
     }
+}
+
+/// Width of `text` laid out on one line, as a label in `ui` shows it.
+#[must_use]
+pub fn text_width(ui: &Ui, text: impl Into<WidgetText>) -> f32 {
+    text.into()
+        .into_galley(
+            ui,
+            Some(TextWrapMode::Extend),
+            f32::INFINITY,
+            FontSelection::Default,
+        )
+        .size()
+        .x
 }
 
 /// Paints the focus ring around `rect`.
@@ -427,6 +441,24 @@ impl Widget for IconButton {
 // Printed labels
 // ---------------------------------------------------------------------------
 
+/// Horizontal padding inside a [`badge`] on each side.
+const BADGE_PADDING: f32 = 6.0;
+
+/// Lays out the text of a [`badge`].
+fn badge_galley(ui: &Ui, text: &str) -> Arc<Galley> {
+    ui.painter().layout_no_wrap(
+        text.to_uppercase(),
+        Type::Label.font(),
+        Color32::PLACEHOLDER,
+    )
+}
+
+/// The width a [`badge`] with `text` takes.
+#[must_use]
+pub fn badge_width(ui: &Ui, text: &str) -> f32 {
+    badge_galley(ui, text).size().x + 2.0 * BADGE_PADDING
+}
+
 /// A printed label: one to three uppercase words in Mono on a solid block, e.g. a state, a count or an ID.
 pub fn badge(ui: &mut Ui, text: &str, tone: Tone) -> Response {
     let p = Palette::of(ui);
@@ -434,12 +466,8 @@ pub fn badge(ui: &mut Ui, text: &str, tone: Tone) -> Response {
         Tone::Neutral => (p.well, p.ink_2),
         other => p.tone(other),
     };
-    let galley = ui.painter().layout_no_wrap(
-        text.to_uppercase(),
-        Type::Label.font(),
-        Color32::PLACEHOLDER,
-    );
-    let size = vec2(galley.size().x + 12.0, 20.0);
+    let galley = badge_galley(ui, text);
+    let size = vec2(galley.size().x + 2.0 * BADGE_PADDING, 20.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     if ui.is_rect_visible(rect) {
         ui.painter()
@@ -725,7 +753,7 @@ pub fn checkbox(ui: &mut Ui, checked: &mut bool, text: &str) -> Response {
     response
 }
 
-/// A segmented control: mutually exclusive options in a well track; the selected one uses the signal fill.
+/// A segmented control: mutually exclusive options as a row of separate buttons; the selected one uses the signal fill.
 pub fn segmented<T: PartialEq + Copy>(
     ui: &mut Ui,
     value: &mut T,
@@ -734,7 +762,8 @@ pub fn segmented<T: PartialEq + Copy>(
     let p = Palette::of(ui);
     let height = size::CONTROL_S;
     let inner = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
+        // The same gap as between the chips of a wrapped row, so every bordered option reads as its own button.
+        ui.spacing_mut().item_spacing.x = space::S1 + 2.0;
         let mut changed = false;
         for (option, label) in options {
             let selected = *value == *option;
@@ -971,6 +1000,31 @@ pub fn page_header(ui: &mut Ui, title: &str, description: &str) {
     ui.label(Type::DisplayL.rich(title).color(p.ink));
     ui.add_space(space::S2);
     ui.label(Type::BodyS.rich(description).color(p.ink_2));
+}
+
+/// A page title with actions at the end of its line and the description under both, across the full width.
+///
+/// `add_actions` draws the actions right to left, centred on the title, and gets the width they can take without coming closer than [`space::S4`] to the title, so it can shorten them in a narrow window.
+pub fn page_header_with_actions<R>(
+    ui: &mut Ui,
+    title: &str,
+    description: &str,
+    add_actions: impl FnOnce(&mut Ui, f32) -> R,
+) -> R {
+    let p = Palette::of(ui);
+    let inner = ui
+        .horizontal(|ui| {
+            ui.label(Type::DisplayL.rich(title).color(p.ink));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let room = ui.available_width() - space::S4;
+                add_actions(ui, room)
+            })
+            .inner
+        })
+        .inner;
+    ui.add_space(space::S2);
+    ui.label(Type::BodyS.rich(description).color(p.ink_2));
+    inner
 }
 
 /// A centred empty state: what will appear here and room for the first action.
@@ -1292,6 +1346,39 @@ mod tests {
                 let reported = button.width(ui);
                 widths.push((reported, ui.add(button).rect.width()));
             }
+        });
+        // There is no renderer to upload the font atlas to.
+        output.textures_delta.clear();
+        assert_eq!(widths.len(), 5);
+        for (reported, taken) in widths {
+            assert!(
+                (reported - taken).abs() < 0.01,
+                "reported {reported}, took {taken}"
+            );
+        }
+    }
+
+    #[test]
+    fn labels_and_badges_take_the_width_they_report() {
+        let ctx = egui::Context::default();
+        crate::install(&ctx);
+        let mut widths = Vec::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            widths.clear();
+            ui.horizontal(|ui| {
+                for text in [
+                    Type::Label.rich("windows-x64"),
+                    Type::Data.rich("4.2.12"),
+                    Type::DisplayL.rich("Библиотека"),
+                ] {
+                    let reported = text_width(ui, text.clone());
+                    widths.push((reported, ui.label(text).rect.width()));
+                }
+                for text in ["LTS", "Запущено: 2"] {
+                    let reported = badge_width(ui, text);
+                    widths.push((reported, badge(ui, text, Tone::Info).rect.width()));
+                }
+            });
         });
         // There is no renderer to upload the font atlas to.
         output.textures_delta.clear();

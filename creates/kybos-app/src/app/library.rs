@@ -10,6 +10,7 @@ use kybos_ui::{Icon, Palette, Tone, Type};
 
 use super::{Action, JobKind, KybosApp, Page, separator};
 use crate::format::fill;
+use crate::i18n::Strings;
 
 /// State of the library page between frames.
 #[derive(Default)]
@@ -26,40 +27,148 @@ struct RemoveDialog {
     delete_files: bool,
 }
 
-/// Width of the icon actions at the end of a build row: seven icon buttons, the gaps after them and the space before the launch button.
-const ROW_ICON_ACTIONS_WIDTH: f32 = 7.0 * (size::CONTROL_M + space::S1) + space::S2;
+/// Width an icon button of a build row takes with the gap after it.
+const ROW_ICON_STEP: f32 = size::CONTROL_M + space::S1;
 
-/// Narrowest text column of a build row beside a labelled launch button: room for the widest badge and a few words of the name. A narrower row shows the launch button as an icon.
+/// Narrowest text column of a build row: room for a few words of the name.
 const ROW_MIN_TEXT_WIDTH: f32 = 160.0;
+
+/// Gap between the items of the line under a build's name.
+const META_GAP: f32 = space::S1 + 2.0;
+
+/// How the actions of the build rows fit beside their text.
+///
+/// Every row of the list uses the same arrangement, so the actions stay in columns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowActions {
+    /// A labelled launch button, then favourite, default build and every [`RowAction`] as icons.
+    Labelled,
+    /// The same actions with the launch button as an icon too.
+    Icons,
+    /// Launch, favourite and default build as icons; the [`RowAction`]s in a menu behind a "more" button.
+    Menu,
+}
+
+impl RowActions {
+    /// The fullest arrangement that leaves at least `text` points for the text of a row whose text and actions share `room` points; `launch` is the width of the labelled launch button.
+    ///
+    /// Falls back to [`RowActions::Menu`] when no arrangement leaves that much.
+    fn fit(room: f32, launch: f32, text: f32) -> Self {
+        [Self::Labelled, Self::Icons]
+            .into_iter()
+            .find(|actions| room - actions.width(launch) >= text)
+            .unwrap_or(Self::Menu)
+    }
+
+    /// Width of the actions and the gap before the launch button; `launch` is the width of the labelled launch button.
+    fn width(self, launch: f32) -> f32 {
+        // Favourite and default build, then the five row actions or the "more" button.
+        let (icons, launch) = match self {
+            Self::Labelled => (7.0, launch),
+            Self::Icons => (7.0, size::CONTROL_M),
+            Self::Menu => (3.0, size::CONTROL_M),
+        };
+        icons * ROW_ICON_STEP + space::S2 + launch
+    }
+}
+
+/// An action of a build row that goes into the "more" menu when the row is narrow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowAction {
+    LaunchOptions,
+    OpenFolder,
+    Rename,
+    Move,
+    Remove,
+}
+
+impl RowAction {
+    /// The actions in menu order. As icons they are drawn in reverse, so removal stays at the end of the row.
+    const ALL: [Self; 5] = [
+        Self::LaunchOptions,
+        Self::OpenFolder,
+        Self::Rename,
+        Self::Move,
+        Self::Remove,
+    ];
+
+    const fn icon(self) -> Icon {
+        match self {
+            Self::LaunchOptions => Icon::Settings,
+            Self::OpenFolder => Icon::Folder,
+            Self::Rename => Icon::Edit,
+            Self::Move => Icon::ArrowUpRight,
+            Self::Remove => Icon::Trash,
+        }
+    }
+
+    const fn label(self, t: &Strings) -> &'static str {
+        match self {
+            Self::LaunchOptions => t.action_launch_options,
+            Self::OpenFolder => t.action_open_folder,
+            Self::Rename => t.action_rename,
+            Self::Move => t.action_move,
+            Self::Remove => t.action_remove,
+        }
+    }
+}
+
+/// One item of the line under a build's name.
+enum Meta {
+    /// The version, shown when the build has a custom name.
+    Version(String),
+    /// The platform the build is made for.
+    Target(String),
+    /// A status badge.
+    Badge(String, Tone),
+}
+
+impl Meta {
+    /// Width the item takes in `ui`.
+    fn width(&self, ui: &Ui) -> f32 {
+        match self {
+            Self::Version(text) => widgets::text_width(ui, Type::Data.rich(text)),
+            Self::Target(text) => widgets::text_width(ui, Type::Label.rich(text)),
+            Self::Badge(text, _) => widgets::badge_width(ui, text),
+        }
+    }
+
+    fn show(&self, ui: &mut Ui, p: &Palette) {
+        match self {
+            Self::Version(text) => {
+                ui.label(Type::Data.rich(text).color(p.ink_2));
+            }
+            Self::Target(text) => {
+                ui.label(Type::Label.rich(text).color(p.ink_3));
+            }
+            Self::Badge(text, tone) => {
+                widgets::badge(ui, text, *tone);
+            }
+        }
+    }
+}
+
+/// Width of a line of `items` that does not wrap.
+fn meta_width(ui: &Ui, items: &[Meta]) -> f32 {
+    // Every item but the last is followed by a gap.
+    let total: f32 = items.iter().map(|item| item.width(ui) + META_GAP).sum();
+    (total - META_GAP).max(0.0)
+}
+
+/// The labelled launch button of a build row.
+fn launch_button(t: &Strings) -> Button {
+    Button::new(t.action_launch).icon(Icon::Play)
+}
 
 impl KybosApp {
     pub(super) fn library_page(&mut self, ui: &mut Ui) {
         let t = self.t;
         let has_builds = !self.library.builds.is_empty();
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| widgets::page_header(ui, t.library_title, t.library_description));
-            if has_builds {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui
-                        .add(Button::primary(t.action_install_build).icon(Icon::Download))
-                        .clicked()
-                    {
-                        self.actions.push(Action::Navigate(Page::Catalog));
-                    }
-                    if ui
-                        .add(Button::new(t.action_add_folder).icon(Icon::Folder))
-                        .clicked()
-                    {
-                        self.actions.push(Action::AddFolder);
-                    }
-                    let scan = IconButton::new(Icon::Search, t.action_scan_library)
-                        .variant(Variant::Ghost);
-                    if ui.add(scan).clicked() {
-                        self.actions.push(Action::ScanLibrary);
-                    }
-                });
-            }
-        });
+        if has_builds {
+            self.library_header(ui);
+        } else {
+            widgets::page_header(ui, t.library_title, t.library_description);
+        }
         ui.add_space(space::S8);
         self.updates_section(ui);
         if !has_builds {
@@ -97,16 +206,110 @@ impl KybosApp {
             tone: Tone::Inverse,
         };
         let builds: Vec<InstalledBuild> = self.library.sorted().into_iter().cloned().collect();
-        widgets::body(ui, Some(head), space::S4, |ui| {
-            for (index, build) in builds.iter().enumerate() {
-                if index > 0 {
-                    ui.add_space(space::S2);
-                    separator(ui);
-                    ui.add_space(space::S2);
+        widgets::body(ui, Some(head), space::S4, |ui| self.build_rows(ui, &builds));
+    }
+
+    /// The page title with the scan, add folder and install actions; in a narrow window the add folder button and then the install button shrink to icons.
+    fn library_header(&mut self, ui: &mut Ui) {
+        let t = self.t;
+        widgets::page_header_with_actions(
+            ui,
+            t.library_title,
+            t.library_description,
+            |ui, room| {
+                let gap = ui.spacing().item_spacing.x;
+                let install = Button::primary(t.action_install_build).icon(Icon::Download);
+                let add_folder = Button::new(t.action_add_folder).icon(Icon::Folder);
+                // The scan button is an icon in every arrangement.
+                let rest = room - size::CONTROL_M - 2.0 * gap;
+                let install_width = install.width(ui);
+                let folder_labelled = add_folder.width(ui) + install_width <= rest;
+                let install_labelled = size::CONTROL_M + install_width <= rest;
+                let installed = if install_labelled {
+                    ui.add(install)
+                } else {
+                    ui.add(
+                        IconButton::new(Icon::Download, t.action_install_build)
+                            .variant(Variant::Primary),
+                    )
+                };
+                if installed.clicked() {
+                    self.actions.push(Action::Navigate(Page::Catalog));
                 }
-                self.build_row(ui, build);
+                let added = if folder_labelled {
+                    ui.add(add_folder)
+                } else {
+                    ui.add(
+                        IconButton::new(Icon::Folder, t.action_add_folder)
+                            .variant(Variant::Secondary),
+                    )
+                };
+                if added.clicked() {
+                    self.actions.push(Action::AddFolder);
+                }
+                let scan =
+                    IconButton::new(Icon::Search, t.action_scan_library).variant(Variant::Ghost);
+                if ui.add(scan).clicked() {
+                    self.actions.push(Action::ScanLibrary);
+                }
+            },
+        );
+    }
+
+    /// The rows of `builds` with separators between them, all with the same [`RowActions`]: the fullest one that keeps every row's badges on one line.
+    fn build_rows(&mut self, ui: &mut Ui, builds: &[InstalledBuild]) {
+        let metas: Vec<Vec<Meta>> = builds.iter().map(|build| self.row_meta(build)).collect();
+        let text = metas
+            .iter()
+            .map(|meta| meta_width(ui, meta))
+            .fold(ROW_MIN_TEXT_WIDTH, f32::max);
+        let room = ui.available_width() - space::S4;
+        let launch = launch_button(self.t).width(ui);
+        let actions = RowActions::fit(room, launch, text);
+        let text_width = (room - actions.width(launch)).max(0.0);
+        for (index, (build, meta)) in builds.iter().zip(&metas).enumerate() {
+            if index > 0 {
+                ui.add_space(space::S2);
+                separator(ui);
+                ui.add_space(space::S2);
             }
-        });
+            self.build_row(ui, build, meta, actions, text_width);
+        }
+    }
+
+    /// The line under the name of `build`: its version when it is renamed, its platform and its badges.
+    fn row_meta(&self, build: &InstalledBuild) -> Vec<Meta> {
+        let t = self.t;
+        let latest_patch = self
+            .library
+            .builds
+            .iter()
+            .filter(|b| b.series() == build.series())
+            .map(|b| b.version.patch)
+            .max();
+        let mut items = Vec::new();
+        if build.label.is_some() {
+            items.push(Meta::Version(build.version.to_string()));
+        }
+        items.push(Meta::Target(build.target.to_string()));
+        if is_lts(build.series(), latest_patch, &self.settings.extra_lts) {
+            items.push(Meta::Badge("LTS".to_owned(), Tone::Info));
+        }
+        if self.settings.preferred_build.as_ref() == Some(&build.id) {
+            items.push(Meta::Badge(t.badge_preferred.to_owned(), Tone::Inverse));
+        }
+        let running = self.running_count(&build.id);
+        if running > 0 {
+            let text = fill(t.badge_running, &[("count", &running.to_string())]);
+            items.push(Meta::Badge(text, Tone::Success));
+        }
+        if !build.is_present() {
+            items.push(Meta::Badge(t.badge_missing.to_owned(), Tone::Danger));
+        }
+        if matches!(build.source, BuildSource::Imported) {
+            items.push(Meta::Badge(t.badge_external.to_owned(), Tone::Neutral));
+        }
+        items
     }
 
     fn updates_section(&mut self, ui: &mut Ui) {
@@ -180,40 +383,27 @@ impl KybosApp {
         ui.add_space(space::S6);
     }
 
-    fn build_row(&mut self, ui: &mut Ui, build: &InstalledBuild) {
+    /// One build: its name, the line from [`Self::row_meta`] and its path in a column `text_width` points wide, then its actions arranged as `actions`.
+    fn build_row(
+        &mut self,
+        ui: &mut Ui,
+        build: &InstalledBuild,
+        meta: &[Meta],
+        actions: RowActions,
+        text_width: f32,
+    ) {
         let t = self.t;
         let p = Palette::of(ui);
         let present = build.is_present();
         let preferred = self.settings.preferred_build.as_ref() == Some(&build.id);
-        let running = self.running_count(&build.id);
-        let latest_patch = self
-            .library
-            .builds
-            .iter()
-            .filter(|b| b.series() == build.series())
-            .map(|b| b.version.patch)
-            .max();
-        let lts = is_lts(build.series(), latest_patch, &self.settings.extra_lts);
         let busy = self
             .jobs
             .iter()
             .any(|j| matches!(&j.kind, JobKind::Move(id) | JobKind::Delete(id) if id == &build.id));
         let can_launch = present && !busy;
-        let launch = Button::new(t.action_launch)
-            .icon(Icon::Play)
-            .enabled(can_launch);
         ui.horizontal(|ui| {
-            // Truncated labels take all the width they are given, so the text column gets only what the actions leave; otherwise the actions land past the row's edge or over the text.
-            let room = ui.available_width() - ROW_ICON_ACTIONS_WIDTH - space::S4;
-            let labelled_width = launch.width(ui);
-            let compact = room - labelled_width < ROW_MIN_TEXT_WIDTH;
-            let launch_width = if compact {
-                size::CONTROL_M
-            } else {
-                labelled_width
-            };
-            let text_width = (room - launch_width).max(0.0);
             ui.vertical(|ui| {
+                // Truncated labels take all the width they are given, so the text column gets only what the actions leave; otherwise the actions land past the row's edge or over the text.
                 ui.set_max_width(text_width);
                 ui.spacing_mut().item_spacing.y = space::S1;
                 let renaming = self
@@ -230,30 +420,11 @@ impl KybosApp {
                         p.ink_3
                     }));
                 }
+                // The line wraps only when even the menu arrangement leaves it too little room.
                 ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = space::S1 + 2.0;
-                    if build.label.is_some() {
-                        ui.label(Type::Data.rich(build.version.to_string()).color(p.ink_2));
-                    }
-                    ui.label(Type::Label.rich(build.target.to_string()).color(p.ink_3));
-                    if lts {
-                        widgets::badge(ui, "LTS", Tone::Info);
-                    }
-                    if preferred {
-                        widgets::badge(ui, t.badge_preferred, Tone::Inverse);
-                    }
-                    if running > 0 {
-                        widgets::badge(
-                            ui,
-                            &fill(t.badge_running, &[("count", &running.to_string())]),
-                            Tone::Success,
-                        );
-                    }
-                    if !present {
-                        widgets::badge(ui, t.badge_missing, Tone::Danger);
-                    }
-                    if matches!(build.source, BuildSource::Imported) {
-                        widgets::badge(ui, t.badge_external, Tone::Neutral);
+                    ui.spacing_mut().item_spacing.x = META_GAP;
+                    for item in meta {
+                        item.show(ui, p);
                     }
                 });
                 ui.add(
@@ -267,40 +438,38 @@ impl KybosApp {
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = space::S1;
-                let remove = IconButton::new(Icon::Trash, t.action_remove)
-                    .variant(Variant::Ghost)
-                    .enabled(!busy);
-                if ui.add(remove).clicked() {
-                    self.library_view.remove = Some(RemoveDialog {
-                        id: build.id.clone(),
-                        name: build.display_name(),
-                        delete_files: present
-                            && matches!(build.source, BuildSource::Downloaded { .. }),
+                let enabled = |action: RowAction| match action {
+                    RowAction::LaunchOptions | RowAction::Rename => true,
+                    RowAction::OpenFolder => build.path.is_dir(),
+                    RowAction::Move => present && !busy,
+                    RowAction::Remove => !busy,
+                };
+                let selected = |action: RowAction| {
+                    action == RowAction::LaunchOptions && build.launch.is_some()
+                };
+                let mut chosen = None;
+                if actions == RowActions::Menu {
+                    let more =
+                        ui.add(IconButton::new(Icon::More, t.action_more).variant(Variant::Ghost));
+                    egui::Popup::menu(&more).show(|ui| {
+                        for action in RowAction::ALL {
+                            let item =
+                                egui::Button::new(action.label(t)).selected(selected(action));
+                            if ui.add_enabled(enabled(action), item).clicked() {
+                                chosen = Some(action);
+                            }
+                        }
                     });
-                }
-                let move_button = IconButton::new(Icon::ArrowUpRight, t.action_move)
-                    .variant(Variant::Ghost)
-                    .enabled(present && !busy);
-                if ui.add(move_button).clicked() {
-                    self.actions.push(Action::MoveBuild(build.id.clone()));
-                }
-                let rename = IconButton::new(Icon::Edit, t.action_rename).variant(Variant::Ghost);
-                if ui.add(rename).clicked() {
-                    self.library_view.rename =
-                        Some((build.id.clone(), build.label.clone().unwrap_or_default()));
-                }
-                let folder = IconButton::new(Icon::Folder, t.action_open_folder)
-                    .variant(Variant::Ghost)
-                    .enabled(build.path.is_dir());
-                if ui.add(folder).clicked() {
-                    self.actions.push(Action::OpenPath(build.path.clone()));
-                }
-                let options = IconButton::new(Icon::Settings, t.action_launch_options)
-                    .variant(Variant::Ghost)
-                    .selected(build.launch.is_some());
-                if ui.add(options).clicked() {
-                    self.actions
-                        .push(Action::EditLaunch(Some(build.id.clone())));
+                } else {
+                    for action in RowAction::ALL.into_iter().rev() {
+                        let button = IconButton::new(action.icon(), action.label(t))
+                            .variant(Variant::Ghost)
+                            .enabled(enabled(action))
+                            .selected(selected(action));
+                        if ui.add(button).clicked() {
+                            chosen = Some(action);
+                        }
+                    }
                 }
                 let prefer = IconButton::new(Icon::Flag, t.action_make_preferred)
                     .variant(Variant::Ghost)
@@ -316,19 +485,46 @@ impl KybosApp {
                     self.actions.push(Action::ToggleFavorite(build.id.clone()));
                 }
                 ui.add_space(space::S2);
-                let launched = if compact {
+                let launched = if actions == RowActions::Labelled {
+                    ui.add(launch_button(t).enabled(can_launch))
+                } else {
                     let icon = IconButton::new(Icon::Play, t.action_launch)
                         .variant(Variant::Secondary)
                         .enabled(can_launch);
                     ui.add(icon)
-                } else {
-                    ui.add(launch)
                 };
                 if launched.clicked() {
                     self.actions.push(Action::Launch(build.id.clone()));
                 }
+                if let Some(action) = chosen {
+                    self.row_action(build, action);
+                }
             });
         });
+    }
+
+    /// Starts `action` for `build`.
+    fn row_action(&mut self, build: &InstalledBuild, action: RowAction) {
+        match action {
+            RowAction::LaunchOptions => {
+                self.actions
+                    .push(Action::EditLaunch(Some(build.id.clone())));
+            }
+            RowAction::OpenFolder => self.actions.push(Action::OpenPath(build.path.clone())),
+            RowAction::Rename => {
+                self.library_view.rename =
+                    Some((build.id.clone(), build.label.clone().unwrap_or_default()));
+            }
+            RowAction::Move => self.actions.push(Action::MoveBuild(build.id.clone())),
+            RowAction::Remove => {
+                self.library_view.remove = Some(RemoveDialog {
+                    id: build.id.clone(),
+                    name: build.display_name(),
+                    delete_files: build.is_present()
+                        && matches!(build.source, BuildSource::Downloaded { .. }),
+                });
+            }
+        }
     }
 
     fn rename_field(&mut self, ui: &mut Ui, id: &BuildId) {
@@ -423,6 +619,7 @@ impl KybosApp {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use kybos_core::{Arch, Os, RunningInstance, Target, Version};
 
@@ -468,7 +665,13 @@ mod tests {
         );
         let short = build("short", Version::new(3, 6, 23), "D:/Blender/3.6");
         let renamed = build("renamed", Version::new(4, 4, 3), "D:/Blender/4.4");
-        let rows = [&long, &medium, &short, &renamed, &long];
+        let rows = [
+            long.clone(),
+            medium.clone(),
+            short.clone(),
+            renamed.clone(),
+            long.clone(),
+        ];
         let mut problems = Vec::new();
         for (language, t) in [("English", &i18n::EN), ("Russian", &i18n::RU)] {
             for window in [1180.0, 900.0] {
@@ -490,11 +693,7 @@ mod tests {
                 app.library_view.rename =
                     Some((renamed.id.clone(), "Blender 4.4 for the studio".to_owned()));
                 let width = body_width(page_width(window), space::S4);
-                let drawn = draw(&ctx, width, |ui| {
-                    for build in rows {
-                        app.build_row(ui, build);
-                    }
-                });
+                let drawn = draw(&ctx, width, |ui| app.build_rows(ui, &rows));
                 if drawn.used.width() > width {
                     problems.push(format!(
                         "{language}, {window} wide window: rows take {} of a {width} wide list",
@@ -504,6 +703,132 @@ mod tests {
                 for (a, b) in drawn.overlaps {
                     problems.push(format!(
                         "{language}, {window} wide window: {a:?} overlaps {b:?}"
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    /// A temporary folder that is removed with everything in it when dropped.
+    struct TempFolder(PathBuf);
+
+    impl TempFolder {
+        /// A new empty folder under the system temporary folder, unique within the test run.
+        fn new() -> Self {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let index = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir()
+                .join(format!("kybos-library-test-{}-{index}", std::process::id()));
+            std::fs::create_dir_all(&path).expect("the temporary folder is writable");
+            Self(path)
+        }
+    }
+
+    impl Drop for TempFolder {
+        fn drop(&mut self) {
+            // A folder left behind only takes space in the temporary folder.
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Gives `app` a library of two LTS builds that are present on disk; the second one is the default build with a running instance when `decorated` is set.
+    ///
+    /// The builds live in the returned folder, which has to outlive the drawing.
+    fn two_lts_builds(app: &mut KybosApp, decorated: bool) -> TempFolder {
+        let folder = TempFolder::new();
+        let present = |id: &str, version: Version| {
+            let path = folder.0.join(format!("blender-{version}-windows-x64"));
+            std::fs::create_dir_all(&path).expect("the temporary folder is writable");
+            std::fs::write(path.join("blender.exe"), b"")
+                .expect("the temporary folder is writable");
+            build(id, version, &path.to_string_lossy())
+        };
+        let current = present("current", Version::new(5, 3, 1));
+        let previous = present("previous", Version::new(4, 5, 17));
+        assert!(current.is_present() && previous.is_present());
+        if decorated {
+            app.settings.preferred_build = Some(previous.id.clone());
+            app.running = vec![RunningInstance {
+                pid: 1,
+                build: previous.id.clone(),
+                started_at: 0,
+                memory: 0,
+            }];
+        }
+        app.library.builds = vec![current, previous];
+        folder
+    }
+
+    #[test]
+    fn row_actions_give_up_the_launch_label_before_the_icons() {
+        let launch = 100.0;
+        let text = 200.0;
+        let labelled = RowActions::Labelled.width(launch) + text;
+        let icons = RowActions::Icons.width(launch) + text;
+        let menu = RowActions::Menu.width(launch) + text;
+        assert!(menu < icons && icons < labelled);
+        assert_eq!(
+            RowActions::fit(labelled, launch, text),
+            RowActions::Labelled
+        );
+        assert_eq!(
+            RowActions::fit(labelled - 1.0, launch, text),
+            RowActions::Icons
+        );
+        assert_eq!(RowActions::fit(icons, launch, text), RowActions::Icons);
+        assert_eq!(RowActions::fit(icons - 1.0, launch, text), RowActions::Menu);
+        // A row too narrow even for the menu arrangement keeps it and lets the badges wrap.
+        assert_eq!(RowActions::fit(menu - 50.0, launch, text), RowActions::Menu);
+    }
+
+    #[test]
+    fn header_actions_stay_beside_the_title() {
+        let mut problems = Vec::new();
+        for (language, t) in [("English", &i18n::EN), ("Russian", &i18n::RU)] {
+            for window in [1180.0, 900.0] {
+                let ctx = egui::Context::default();
+                kybos_ui::install(&ctx);
+                let mut app = KybosApp::for_tests(&ctx);
+                app.t = t;
+                let _builds = two_lts_builds(&mut app, false);
+                let width = page_width(window);
+                let drawn = draw(&ctx, width, |ui| app.library_page(ui));
+                if drawn.used.width() > width {
+                    problems.push(format!(
+                        "{language}, {window} wide window: the page takes {} of {width}",
+                        drawn.used.width()
+                    ));
+                }
+                for (a, b) in drawn.overlaps {
+                    problems.push(format!(
+                        "{language}, {window} wide window: {a:?} overlaps {b:?}"
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn badges_of_the_default_running_build_stay_on_one_line() {
+        let mut problems = Vec::new();
+        for (language, t) in [("English", &i18n::EN), ("Russian", &i18n::RU)] {
+            for window in [1180.0, 900.0] {
+                let mut heights = Vec::new();
+                for decorated in [false, true] {
+                    let ctx = egui::Context::default();
+                    kybos_ui::install(&ctx);
+                    let mut app = KybosApp::for_tests(&ctx);
+                    app.t = t;
+                    let _builds = two_lts_builds(&mut app, decorated);
+                    let drawn = draw(&ctx, page_width(window), |ui| app.library_page(ui));
+                    heights.push(drawn.used.height());
+                }
+                if heights[1] > heights[0] {
+                    problems.push(format!(
+                        "{language}, {window} wide window: the badges make the page {} taller",
+                        heights[1] - heights[0]
                     ));
                 }
             }
