@@ -1,7 +1,7 @@
 ; Inno Setup script of the Kybos installer for Windows.
 ;
 ; Compile it with ISCC from Inno Setup 6.2 or newer, passing these definitions:
-;   /DAppVersion=0.2.0                 version of the program
+;   /DAppVersion=0.3.0                 version of the program
 ;   /DArch=x64 or /DArch=arm64         architecture of the executable
 ;   /DSourceExe=<path>\kybos.exe       the executable to install
 ;   /DIconFile=<path>\kybos.ico        icon of the installer and the shortcuts, written by `cargo run -p kybos-pack -- icons <dir>`
@@ -11,7 +11,7 @@
 ; Kybos keeps its settings and Blender builds in the user's own folders and registers autostart and the .blend association under HKCU by itself. The installer therefore only copies the program and creates shortcuts. The uninstaller stops Kybos if it runs from the installation folder, removes the autostart entry and the .blend association when they point to that copy, and leaves settings and Blender builds in place.
 
 #ifndef AppVersion
-  #error Define AppVersion, for example /DAppVersion=0.2.0
+  #error Define AppVersion, for example /DAppVersion=0.3.0
 #endif
 #ifndef SourceExe
   #error Define SourceExe, the path of kybos.exe

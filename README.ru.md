@@ -1,7 +1,7 @@
 # Kybos
 
 [![English](https://img.shields.io/badge/README-English-blue)](README.md)
-[![Version](https://img.shields.io/badge/version-0.2.0-blue)](https://github.com/Ars-Mond/Kybos/releases/tag/v0.2.0)
+[![Version](https://img.shields.io/badge/version-0.3.0-blue)](https://github.com/Ars-Mond/Kybos/releases/tag/v0.3.0)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](https://github.com/Ars-Mond/Kybos/releases/latest)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange)](https://www.rust-lang.org/)
@@ -105,9 +105,9 @@ TLS-библиотека компилирует код на C, поэтому н
 
 Workflow релиза собирает установщики из файлов в `packaging/`, и те же команды работают локально. Сначала `cargo run -p kybos-pack -- icons <папка>` записывает в `<папка>` нужные им иконки. Затем:
 
-- **Windows**, с [Inno Setup](https://jrsoftware.org/isinfo.php) 6: `iscc /DAppVersion=0.2.0 /DArch=x64 /DSourceExe=target\release\kybos.exe /DIconFile=<папка>\kybos.ico packaging\windows\kybos.iss`
-- **Debian и Ubuntu**, с `dpkg-dev`: `packaging/linux/build-deb.sh target/release/kybos 0.2.0 <папка> kybos.deb`
-- **macOS**, из сборок для x86-64 и ARM64: `packaging/macos/build-dmg.sh <kybos для x86-64> <kybos для arm64> 0.2.0 <папка> Kybos.dmg`
+- **Windows**, с [Inno Setup](https://jrsoftware.org/isinfo.php) 6: `iscc /DAppVersion=0.3.0 /DArch=x64 /DSourceExe=target\release\kybos.exe /DIconFile=<папка>\kybos.ico packaging\windows\kybos.iss`
+- **Debian и Ubuntu**, с `dpkg-dev`: `packaging/linux/build-deb.sh target/release/kybos 0.3.0 <папка> kybos.deb`
+- **macOS**, из сборок для x86-64 и ARM64: `packaging/macos/build-dmg.sh <kybos для x86-64> <kybos для arm64> 0.3.0 <папка> Kybos.dmg`
 
 Крейты лежат в `creates/`:
 
@@ -130,8 +130,8 @@ Workflow релиза собирает установщики из файлов 
 
 ```sh
 git push origin master
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.3.1
+git push origin v0.3.1
 ```
 
 ## Участие в разработке
